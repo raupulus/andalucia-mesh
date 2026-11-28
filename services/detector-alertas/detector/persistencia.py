@@ -283,19 +283,26 @@ class GestorPersistencia:
             return []
 
     async def guardar_snapshot(self, formato: int, nodos: int, datos_gz: bytes) -> bool:
-        """Guarda una instantánea periódica del estado del motor en PostgreSQL."""
+        """Guarda una instantánea periódica del estado del motor en PostgreSQL y retiene solo las 3 últimas."""
         if not self.pool:
             return False
-        query = """
+        query_insert = """
         INSERT INTO estado_snapshot (formato, nodos, datos)
         VALUES ($1, $2, $3);
         """
+        query_prune = """
+        DELETE FROM estado_snapshot
+        WHERE id < (
+          SELECT id FROM estado_snapshot ORDER BY id DESC OFFSET 2 LIMIT 1
+        );
+        """
         try:
-            async with self.pool.acquire() as conn:
-                await conn.execute(query, formato, nodos, datos_gz)
+            async with self.pool.acquire() as conn, conn.transaction():
+                await conn.execute(query_insert, formato, nodos, datos_gz)
+                await conn.execute(query_prune)
             return True
         except Exception as e:
-            logger.error("Error al guardar snapshot en PostgreSQL: %s", e)
+            logger.error("Error al guardar snapshot en PostgreSQL: %s: %s", type(e).__name__, e)
             return False
 
     async def cargar_ultimo_snapshot(self) -> bytes | None:
@@ -304,7 +311,7 @@ class GestorPersistencia:
             return None
         query = """
         SELECT datos FROM estado_snapshot
-        ORDER BY creado_en DESC
+        ORDER BY id DESC
         LIMIT 1;
         """
         try:
@@ -314,7 +321,7 @@ class GestorPersistencia:
                     return bytes(fila["datos"])
                 return None
         except Exception as e:
-            logger.warning("No se pudo cargar el snapshot de base de datos: %s", e)
+            logger.warning("No se pudo cargar el snapshot de base de datos: %s: %s", type(e).__name__, e)
             return None
 
     async def purgar_retencion(self, retencion_dias: int = 365) -> tuple[int, int]:
@@ -333,18 +340,18 @@ class GestorPersistencia:
         query_snapshots = """
         DELETE FROM estado_snapshot
         WHERE id NOT IN (
-          SELECT id FROM estado_snapshot ORDER BY creado_en DESC LIMIT 3
+          SELECT id FROM estado_snapshot ORDER BY id DESC LIMIT 3
         );
         """
         try:
             async with self.pool.acquire() as conn:
-                tag_a = await conn.execute(query_alertas, retencion_dias)
+                tag_a = await conn.execute(query_alertas, retencion_dias, timeout=120.0)
                 # Formato tag: "DELETE <count>"
                 partes_a = tag_a.split()
                 if len(partes_a) == 2 and partes_a[1].isdigit():
                     alertas_purgadas = int(partes_a[1])
 
-                tag_s = await conn.execute(query_snapshots)
+                tag_s = await conn.execute(query_snapshots, timeout=120.0)
                 partes_s = tag_s.split()
                 if len(partes_s) == 2 and partes_s[1].isdigit():
                     snapshots_purgados = int(partes_s[1])
@@ -356,7 +363,7 @@ class GestorPersistencia:
             )
             return alertas_purgadas, snapshots_purgados
         except Exception as e:
-            logger.error("Error al purgar retención en PostgreSQL: %s", e)
+            logger.error("Error al purgar retención en PostgreSQL: %s: %s", type(e).__name__, e)
             return 0, 0
 
     async def guardar_umbrales(

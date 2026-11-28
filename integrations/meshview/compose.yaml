@@ -48,12 +48,22 @@ services:
       - path: .env
         required: false
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=5)"]
+      # Verifica que el worker de ingesta MQTT/DB (startdb.py -> /tmp/meshview-db.pid) siga vivo
+      # además del servidor web (8081/health). Si startdb.py muere (p.ej. tras reinicio de PostgreSQL),
+      # envía SIGTERM al supervisor PID 1 (mvrun.py) para que Docker (restart: unless-stopped)
+      # reinicie el contenedor completo automáticamente.
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import os, signal, sys, urllib.request\ntry:\n    with open('/tmp/meshview-db.pid') as f:\n        os.kill(int(f.read().strip()), 0)\nexcept Exception:\n    os.kill(1, signal.SIGTERM)\n    sys.exit(1)\nurllib.request.urlopen('http://127.0.0.1:8081/health', timeout=5)"
+        ]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 60s
-    mem_limit: 768m
+    mem_limit: 1024m
     security_opt:
       - no-new-privileges:true
 

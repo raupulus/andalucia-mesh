@@ -113,7 +113,7 @@ class GestorInstantaneas:
 
     @classmethod
     async def guardar_en_db(cls, conn: asyncpg.Connection, estado: EstadoMotor) -> None:
-        """Guarda una instantánea comprimida en la base de datos."""
+        """Guarda una instantánea comprimida en la base de datos y retiene solo las 3 últimas."""
         blob = cls.serializar(estado)
         num_nodos = len(estado.nodes)
         await conn.execute(
@@ -124,6 +124,14 @@ class GestorInstantaneas:
             FORMATO_SNAPSHOT,
             num_nodos,
             blob,
+        )
+        await conn.execute(
+            """
+            DELETE FROM estado_snapshot
+            WHERE id < (
+                SELECT id FROM estado_snapshot ORDER BY id DESC OFFSET 2 LIMIT 1
+            )
+            """
         )
         logger.debug("Instantánea de estado guardada en DB (%d nodos, %d bytes comprimidos).", num_nodos, len(blob))
 

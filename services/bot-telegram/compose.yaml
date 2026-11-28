@@ -15,7 +15,7 @@ services:
     group_add: ["10500"]
     read_only: true
     tmpfs: [/tmp]
-    mem_limit: 128m
+    mem_limit: 256m
     security_opt:
       - no-new-privileges:true
     volumes:

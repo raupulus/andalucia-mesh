@@ -56,7 +56,7 @@ if command -v systemctl >/dev/null 2>&1; then
     if ! systemctl is-active --quiet postgresql; then
         ALERT_MESSAGES+=("🚨 Servicio PostgreSQL inactivo en el host")
     fi
-    if systemctl list-unit-files | grep -q "mosquitto.service"; then
+    if systemctl list-unit-files mosquitto.service >/dev/null 2>&1; then
         if ! systemctl is-active --quiet mosquitto; then
             ALERT_MESSAGES+=("🚨 Servicio Mosquitto inactivo en el host")
         fi
