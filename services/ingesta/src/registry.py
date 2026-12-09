@@ -74,9 +74,9 @@ class NodeRecord:
         node_id = self.id
         node_hex = node_id.lstrip("!").lower()
         is_synthetic = bool(item.get("synthetic"))
-        peer_short = str(item.get("short_name") or "").strip()
-        peer_long = str(item.get("long_name") or "").strip()
-        peer_role = str(item.get("role") or "").strip()
+        peer_short = str(item.get("short_name") or "").replace("\x00", "").strip()
+        peer_long = str(item.get("long_name") or "").replace("\x00", "").strip()
+        peer_role = str(item.get("role") or "").replace("\x00", "").strip()
 
         is_generic_long = bool(re.match(r"^Meshtastic\s+[0-9a-fA-F]{4}$", peer_long, re.IGNORECASE))
         is_generic_short = len(node_hex) >= 4 and peer_short.lower() == node_hex[-4:]
@@ -105,7 +105,7 @@ class NodeRecord:
                 self.long_name = peer_long
 
         if item.get("hw_model"):
-            self.hw_model = str(item["hw_model"])
+            self.hw_model = str(item["hw_model"]).replace("\x00", "")
 
         # 2. Rol: no degradar routers de infraestructura ni aceptar CLIENT_HIDDEN sintético
         infra_roles = {"ROUTER", "ROUTER_LATE", "REPEATER"}
@@ -122,7 +122,7 @@ class NodeRecord:
                 self.role = peer_role
 
         if item.get("firmware"):
-            self.firmware = str(item["firmware"])
+            self.firmware = str(item["firmware"]).replace("\x00", "")
 
 
 @dataclass

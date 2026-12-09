@@ -23,8 +23,19 @@ FROM serversideup/php:8.5-fpm-nginx AS final
 
 USER root
 
+# Aplicar últimos parches de seguridad de Debian 13 sobre la imagen base
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
+
 # Instalar extensiones intl y gd (requerida por Dompdf para procesar imágenes PNG)
 RUN install-php-extensions intl gd
+
+# Mitigación CVE-2026-109618 y CVE-2026-109619 (PHP2Shell - RCE en multipart/form-data)
+# IMPORTANTE: Si en el futuro necesitas subir archivos/imágenes desde /admin y PHP >= 8.5.13,
+# cambia Off por On aquí, en /srv/portal/.env (PHP_FILE_UPLOADS) y en Nginx (snm-ratelimit.conf).
+RUN printf "; Mitigacion CVE-2026-109618 / CVE-2026-109619 (PHP2Shell)\nfile_uploads = Off\nsession.upload_progress.enabled = Off\n" \
+    > /usr/local/etc/php/conf.d/zzzz-cve-2026-109618-mitigation.ini
 
 # Optimización y variables del entorno de ejecución
 ENV AUTORUN_ENABLED=true \

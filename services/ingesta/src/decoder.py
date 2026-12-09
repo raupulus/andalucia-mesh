@@ -25,6 +25,11 @@ from .geo import calculate_precision_m
 logger = logging.getLogger("ingesta.decoder")
 
 
+def strip_nul(val: str) -> str:
+    """Elimina bytes nulos (\\x00) incompatibles con PostgreSQL text/jsonb."""
+    return val.replace("\x00", "") if "\x00" in val else val
+
+
 @dataclass(slots=True)
 class DecodedPayload:
     """Resultado de la decodificación de una carga Data."""
@@ -105,7 +110,7 @@ def decode_data_payload(
     try:
         # 1. TEXT_MESSAGE_APP (1)
         if portnum == portnums_pb2.PortNum.TEXT_MESSAGE_APP:
-            text = payload_bytes.decode("utf-8", errors="replace")
+            text = strip_nul(payload_bytes.decode("utf-8", errors="replace"))
             res: dict[str, Any] = {"text": text}
             if data.reply_id:
                 res["reply_id"] = data.reply_id
@@ -154,8 +159,8 @@ def decode_data_payload(
 
             res = {
                 "id": from_id,  # Manda from_id conforme a 05.2
-                "long_name": user.long_name or None,
-                "short_name": user.short_name or None,
+                "long_name": strip_nul(user.long_name) or None,
+                "short_name": strip_nul(user.short_name) or None,
                 "hw_model": hw_name,
                 "role": role_name,
                 "is_licensed": user.is_licensed,
@@ -282,8 +287,8 @@ def decode_data_payload(
                 "altitude": mr.altitude if mr.altitude else None,
                 "precision_bits": p_bits,
                 "precision_m": round(p_meters, 1),
-                "short_name": mr.short_name or None,
-                "long_name": mr.long_name or None,
+                "short_name": strip_nul(mr.short_name) or None,
+                "long_name": strip_nul(mr.long_name) or None,
                 "role": role_name,
                 "hw_model": hw_name,
             }

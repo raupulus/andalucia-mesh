@@ -21,6 +21,19 @@ from .registry import GatewayRecord, NodeRecord, NodeRegistry
 logger = logging.getLogger("ingesta.storage")
 
 
+def sanitize_pg_value(value: Any) -> Any:
+    """Elimina recursivamente bytes nulos (\\x00) incompatibles con PostgreSQL text/jsonb."""
+    if isinstance(value, str):
+        return value.replace("\x00", "") if "\x00" in value else value
+    if isinstance(value, dict):
+        return {sanitize_pg_value(k): sanitize_pg_value(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [sanitize_pg_value(v) for v in value]
+    if isinstance(value, tuple):
+        return tuple(sanitize_pg_value(v) for v in value)
+    return value
+
+
 class StorageManager:
     """Gestor de persistencia en bloque con tolerancia a caídas temporales de PostgreSQL."""
 
@@ -104,8 +117,9 @@ class StorageManager:
         self._check_buffer_limits()
 
         # 1. Fila de tabla packet
-        payload_json = json.dumps(packet.payload, ensure_ascii=False, separators=(",", ":"))
-        self._q_packet.append((
+        clean_payload = sanitize_pg_value(packet.payload)
+        payload_json = json.dumps(clean_payload, ensure_ascii=False, separators=(",", ":"))
+        self._q_packet.append(sanitize_pg_value((
             packet.rx_first,
             packet.from_id,
             packet.to_id,
@@ -126,11 +140,11 @@ class StorageManager:
             packet.first_gateway,
             packet.province,
             payload_json,
-        ))
+        )))
 
         # 2. Filas de tabla reception
         for r in packet.receptions:
-            self._q_reception.append((
+            self._q_reception.append(sanitize_pg_value((
                 r.at,
                 packet.from_id,
                 packet.packet_id,
@@ -144,10 +158,10 @@ class StorageManager:
                 r.own,
                 r.direct,
                 r.distance_km,
-            ))
+            )))
 
         # 3. Filas especializadas según payload
-        p = packet.payload
+        p = clean_payload
         if packet.portnum in ("position", "map_report"):
             if "latitude" in p and "longitude" in p:
                 gps_time: datetime | None = None
@@ -187,11 +201,11 @@ class StorageManager:
                     dm.get("reboot", False),
                 ))
             elif "environment_metrics" in p:
-                self._q_telem_env.append((
+                self._q_telem_env.append(sanitize_pg_value((
                     packet.rx_first,
                     packet.from_id,
-                    json.dumps(p["environment_metrics"], ensure_ascii=False),
-                ))
+                    json.dumps(sanitize_pg_value(p["environment_metrics"]), ensure_ascii=False),
+                )))
             elif "local_stats" in p:
                 ls = p["local_stats"]
                 self._q_local_stats.append((
@@ -213,18 +227,18 @@ class StorageManager:
         elif packet.portnum == "neighborinfo":
             if "neighbors" in p:
                 for n in p["neighbors"]:
-                    self._q_neighbor.append((
+                    self._q_neighbor.append(sanitize_pg_value((
                         packet.rx_first,
                         packet.from_id,
                         n["id"],
                         n["snr"],
-                    ))
+                    )))
 
     def enqueue_late_reception(self, packet: UnifiedPacket, r: ReceptionItem) -> None:
         """Encola una recepción tardía para inserción y actualización de packet."""
         self._check_buffer_limits()
 
-        self._q_reception.append((
+        self._q_reception.append(sanitize_pg_value((
             r.at,
             packet.from_id,
             packet.packet_id,
@@ -238,14 +252,14 @@ class StorageManager:
             r.own,
             r.direct,
             r.distance_km,
-        ))
+        )))
 
-        self._q_late_updates.append((
+        self._q_late_updates.append(sanitize_pg_value((
             r.hops,
             packet.from_id,
             packet.packet_id,
             packet.rx_first,
-        ))
+        )))
 
     def enqueue_position(
         self,
@@ -263,7 +277,7 @@ class StorageManager:
     ) -> None:
         """Encola directamente una posición geográfica para inserción en base de datos."""
         self._check_buffer_limits()
-        self._q_position.append((
+        self._q_position.append(sanitize_pg_value((
             at,
             node_id,
             lat,
@@ -275,7 +289,7 @@ class StorageManager:
             gps_time,
             province,
             border_uncertain,
-        ))
+        )))
 
     def _check_buffer_limits(self) -> None:
         """Controla el descarte FIFO si el buffer supera max_buffer_rows."""
@@ -437,9 +451,151 @@ class StorageManager:
 
             self.db_status = "conectada"
 
+        except asyncpg.DataError as e:
+            logger.warning(
+                "DataError en lote masivo (%s: %s); aislando filas corruptas para no bloquear la cola",
+                type(e).__name__,
+                e,
+            )
+            try:
+                await self._salvage_batches_on_data_error(
+                    packets=packets,
+                    receptions=receptions,
+                    neighbors=neighbors,
+                    positions=positions,
+                    telem_dev=telem_dev,
+                    telem_env=telem_env,
+                    local_stats=local_stats,
+                    late_updates=late_updates,
+                )
+            except Exception as salvage_err:
+                logger.error("Error durante rescate fila a fila en PostgreSQL: %s", salvage_err)
+                self.db_status = "error"
+
         except Exception as e:
             logger.error("Error vaciando lotes a PostgreSQL: %s", e)
             self.db_status = "error"
+
+    async def _salvage_batches_on_data_error(
+        self,
+        *,
+        packets: list[tuple[Any, ...]],
+        receptions: list[tuple[Any, ...]],
+        neighbors: list[tuple[Any, ...]],
+        positions: list[tuple[Any, ...]],
+        telem_dev: list[tuple[Any, ...]],
+        telem_env: list[tuple[Any, ...]],
+        local_stats: list[tuple[Any, ...]],
+        late_updates: list[tuple[int | None, str, int, datetime]],
+    ) -> None:
+        """Inserta tabla por tabla y fila a fila para descartar únicamente registros corruptos."""
+        table_specs: list[tuple[str, list[tuple[Any, ...]], list[str]]] = [
+            (
+                "packet",
+                packets,
+                [
+                    "rx_first", "from_id", "to_id", "packet_id", "channel",
+                    "portnum", "portnum_num", "variant", "decrypt_status",
+                    "hop_start", "hops_min", "reception_count", "want_ack",
+                    "via_mqtt", "ok_to_mqtt", "size_bytes", "airtime_ms",
+                    "first_gateway", "province", "payload",
+                ],
+            ),
+            (
+                "reception",
+                receptions,
+                [
+                    "rx_at", "from_id", "packet_id", "gateway_id", "snr",
+                    "rssi", "hop_limit", "hops", "relay_node", "gw_rx_time",
+                    "own", "direct", "distance_km",
+                ],
+            ),
+            ("neighbor", neighbors, ["at", "node_id", "neighbor_id", "snr"]),
+            (
+                "position",
+                positions,
+                [
+                    "at", "node_id", "latitude", "longitude", "altitude",
+                    "precision_bits", "precision_m", "source", "gps_time",
+                    "province", "border_uncertain",
+                ],
+            ),
+            (
+                "telemetry_device",
+                telem_dev,
+                [
+                    "at", "node_id", "battery_level", "voltage",
+                    "channel_utilization", "air_util_tx", "uptime_seconds", "reboot",
+                ],
+            ),
+            ("telemetry_env", telem_env, ["at", "node_id", "metrics"]),
+            (
+                "local_stats",
+                local_stats,
+                [
+                    "at", "node_id", "uptime_seconds", "channel_utilization",
+                    "air_util_tx", "num_packets_tx", "num_packets_rx",
+                    "num_packets_rx_bad", "num_rx_dupe", "num_tx_relay",
+                    "num_tx_relay_canceled", "num_online_nodes", "num_total_nodes",
+                ],
+            ),
+        ]
+
+        saved_count = 0
+        async with self.pool.acquire() as conn:
+            for table_name, rows, cols in table_specs:
+                if not rows:
+                    continue
+                sanitized_rows = [sanitize_pg_value(r) for r in rows]
+                try:
+                    async with conn.transaction():
+                        await conn.copy_records_to_table(table_name, records=sanitized_rows, columns=cols)
+                    saved_count += len(sanitized_rows)
+                except asyncpg.DataError:
+                    for row in sanitized_rows:
+                        try:
+                            async with conn.transaction():
+                                await conn.copy_records_to_table(table_name, records=[row], columns=cols)
+                            saved_count += 1
+                        except asyncpg.DataError as row_err:
+                            self.filas_descartadas_bd += 1
+                            logger.warning(
+                                "Descartada fila corrupta en '%s' (%s: %s)",
+                                table_name,
+                                type(row_err).__name__,
+                                row_err,
+                            )
+
+            if late_updates:
+                for hops_val, from_id, packet_id, rx_first in late_updates:
+                    try:
+                        async with conn.transaction():
+                            await conn.execute(
+                                """
+                                UPDATE packet
+                                SET reception_count = packet.reception_count + 1,
+                                    hops_min = LEAST(packet.hops_min, $1)
+                                WHERE from_id = $2 AND packet_id = $3 AND rx_first = $4;
+                                """,
+                                hops_val,
+                                sanitize_pg_value(from_id),
+                                packet_id,
+                                rx_first,
+                            )
+                    except asyncpg.DataError as upd_err:
+                        self.filas_descartadas_bd += 1
+                        logger.warning("Descartado late_update corrupto (%s): %s", type(upd_err).__name__, upd_err)
+
+        self.filas_guardadas_bd += saved_count
+        self._q_packet = self._q_packet[len(packets):]
+        self._q_reception = self._q_reception[len(receptions):]
+        self._q_neighbor = self._q_neighbor[len(neighbors):]
+        self._q_position = self._q_position[len(positions):]
+        self._q_telem_dev = self._q_telem_dev[len(telem_dev):]
+        self._q_telem_env = self._q_telem_env[len(telem_env):]
+        self._q_local_stats = self._q_local_stats[len(local_stats):]
+        self._q_late_updates = self._q_late_updates[len(late_updates):]
+        self.db_status = "conectada"
 
     async def flush_dirty_registry(self) -> None:
         """Vuelca nodos y gateways modificados a la base de datos con UPSERT."""
@@ -453,7 +609,7 @@ class StorageManager:
                     # UPSERT de nodos
                     if nodes:
                         node_records = [
-                            (
+                            sanitize_pg_value((
                                 n.id, n.node_num, n.short_name, n.long_name, n.role,
                                 n.hw_model, n.firmware, n.public_key_fp, n.latitude,
                                 n.longitude, n.position_precision_m, n.position_source,
@@ -463,7 +619,7 @@ class StorageManager:
                                 n.battery_at, n.channel_utilization, n.air_util_tx,
                                 n.metrics_at, n.uptime_seconds, n.uptime_at,
                                 n.last_reboot_at, n.first_seen, n.last_seen
-                            )
+                            ))
                             for n in nodes
                         ]
                         await conn.executemany(
@@ -516,7 +672,7 @@ class StorageManager:
                     # UPSERT de gateways
                     if gateways:
                         gw_records = [
-                            (g.id, g.first_message_at, g.last_message_at, g.messages_total, g.typical_interval_s)
+                            sanitize_pg_value((g.id, g.first_message_at, g.last_message_at, g.messages_total, g.typical_interval_s))
                             for g in gateways
                         ]
                         await conn.executemany(

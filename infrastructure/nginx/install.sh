@@ -91,7 +91,11 @@ EOF
 fi
 
 # 6. Crear certificados temporales si no existen (evita error en nginx -t previo a Certbot)
-for domain in "${PROJECT_DOMAIN}" "${POTATO_DOMAIN}" "${MESHVIEW_DOMAIN}" "${MQTT_DOMAIN}" "${CONFIG_DOMAIN}"; do
+DOMAINS_TO_CHECK=("${PROJECT_DOMAIN}" "${POTATO_DOMAIN}" "${MESHVIEW_DOMAIN}" "${MQTT_DOMAIN}")
+if [[ ! -f "${SCRIPT_DIR}/../../integrations/meshconfig/.disabled" ]] && [[ ! -f "/srv/meshconfig/disabled" ]]; then
+    DOMAINS_TO_CHECK+=("${CONFIG_DOMAIN}")
+fi
+for domain in "${DOMAINS_TO_CHECK[@]}"; do
     CERT_DIR="/etc/letsencrypt/live/${domain}"
     if [[ ! -f "${CERT_DIR}/fullchain.pem" ]] || [[ ! -f "${CERT_DIR}/privkey.pem" ]]; then
         echo "[INFO] Generando certificado autofirmado provisional para ${domain}..."
@@ -109,6 +113,7 @@ install -m 0644 "${SCRIPT_DIR}/snippets/snm-proxy.conf" /etc/nginx/snippets/snm-
 install -m 0644 "${SCRIPT_DIR}/snippets/snm-security.conf" /etc/nginx/snippets/snm-security.conf
 mkdir -p /etc/nginx/conf.d
 install -m 0644 "${SCRIPT_DIR}/snippets/snm-ratelimit.conf" /etc/nginx/conf.d/snm-ratelimit.conf
+install -m 0644 "${SCRIPT_DIR}/snippets/cloudflare-realip.conf" /etc/nginx/conf.d/cloudflare-realip.conf
 
 # 8. Renderizar e instalar sitios HTTP/HTTPS
 echo "[INFO] Renderizando e instalando sitios virtuales..."
@@ -129,10 +134,14 @@ sed -e "s/meshview\.mesh\.example\.org/${MESHVIEW_DOMAIN}/g" \
     "${SCRIPT_DIR}/sites/snm-meshview.conf" > /etc/nginx/sites-available/snm-meshview.conf
 ln -sf /etc/nginx/sites-available/snm-meshview.conf /etc/nginx/sites-enabled/snm-meshview.conf
 
-# MeshConfig
-sed -e "s/config\.mesh\.example\.org/${CONFIG_DOMAIN}/g" \
-    "${SCRIPT_DIR}/sites/snm-meshconfig.conf" > /etc/nginx/sites-available/snm-meshconfig.conf
-ln -sf /etc/nginx/sites-available/snm-meshconfig.conf /etc/nginx/sites-enabled/snm-meshconfig.conf
+# MeshConfig (solo si no está deshabilitado)
+if [[ ! -f "${SCRIPT_DIR}/../../integrations/meshconfig/.disabled" ]] && [[ ! -f "/srv/meshconfig/disabled" ]]; then
+    sed -e "s/config\.mesh\.example\.org/${CONFIG_DOMAIN}/g" \
+        "${SCRIPT_DIR}/sites/snm-meshconfig.conf" > /etc/nginx/sites-available/snm-meshconfig.conf
+    ln -sf /etc/nginx/sites-available/snm-meshconfig.conf /etc/nginx/sites-enabled/snm-meshconfig.conf
+else
+    rm -f /etc/nginx/sites-enabled/snm-meshconfig.conf /etc/nginx/sites-available/snm-meshconfig.conf
+fi
 
 # MQTT ACME Challenge (HTTP 80)
 sed -e "s/mqtt\.mesh\.example\.org/${MQTT_DOMAIN}/g" \

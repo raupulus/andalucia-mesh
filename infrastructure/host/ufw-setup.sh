@@ -5,7 +5,7 @@
 # Configura las reglas de cortafuegos UFW para el proyecto Andalucía Mesh.
 # Reglas obligatorias de seguridad:
 # - NUNCA ejecutar 'ufw reset'.
-# - NUNCA cerrar ni restringir el puerto 22/tcp (SSH a fuego).
+# - NUNCA cerrar ni restringir el puerto 50022/tcp (SSH a fuego).
 # - Cada regla debe incorporar su comentario descriptivo explicito.
 # ==============================================================================
 
@@ -22,12 +22,12 @@ if [[ "${EUID}" -ne 0 ]]; then
 fi
 
 # 1. Comprobación crítica de SSH (Regla de oro de seguridad)
-echo "[INFO] Verificando protección del puerto SSH (22/tcp)..."
-if ! ufw status | grep -q "22/tcp"; then
+echo "[INFO] Verificando protección del puerto SSH (50022/tcp)..."
+if ! ufw status | grep -q "50022/tcp"; then
     echo "[AVISO] Asegurando regla explícita de SSH antes de continuar..."
-    ufw allow 22/tcp comment 'SSH acceso remoto seguro'
+    ufw allow 50022/tcp comment 'SSH acceso remoto seguro'
 fi
-echo "[OK] Puerto SSH 22/tcp verificado y protegido."
+echo "[OK] Puerto SSH 50022/tcp verificado y protegido."
 
 # 2. Servicios Web (Nginx en el host)
 echo "[INFO] Configurando puertos web de Nginx..."
