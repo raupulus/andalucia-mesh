@@ -11,7 +11,7 @@ FROM node:22-alpine AS assets
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 
 COPY vite.config.js build-configurador.js build-mesh-admin.js ./
 COPY resources resources
