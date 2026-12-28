@@ -109,6 +109,8 @@ done
 
 # 7. Copiar snippets
 echo "[INFO] Instalando snippets en /etc/nginx/snippets/..."
+touch /etc/nginx/snippets/f2b-banned-ips.conf
+chmod 0644 /etc/nginx/snippets/f2b-banned-ips.conf
 install -m 0644 "${SCRIPT_DIR}/snippets/snm-proxy.conf" /etc/nginx/snippets/snm-proxy.conf
 install -m 0644 "${SCRIPT_DIR}/snippets/snm-security.conf" /etc/nginx/snippets/snm-security.conf
 mkdir -p /etc/nginx/conf.d

@@ -43,9 +43,15 @@ fi
 chmod -R 2775 "${STORAGE_DIR}"
 echo "[OK] Directorios creados en ${STORAGE_DIR} con permisos SGID 2775."
 
-# 3. Aplicar parámetros sysctl
-echo "[INFO] Paso 1/5: Parámetros sysctl del kernel..."
+# 3. Aplicar parámetros sysctl y bloqueo de módulos kernel innecesarios (SCTP / kTLS)
+echo "[INFO] Paso 1/5: Parámetros sysctl y endurecimiento de módulos kernel..."
 "${SCRIPT_DIR}/install-sysctl.sh"
+if [[ -d "${SCRIPT_DIR}/modprobe.d" ]]; then
+    mkdir -p /etc/modprobe.d
+    for conf in "${SCRIPT_DIR}/modprobe.d"/*.conf; do
+        [[ -f "${conf}" ]] && install -m 0644 "${conf}" "/etc/modprobe.d/$(basename "${conf}")"
+    done
+fi
 
 # 4. Configurar cortafuegos UFW
 echo "[INFO] Paso 2/5: Cortafuegos UFW..."
