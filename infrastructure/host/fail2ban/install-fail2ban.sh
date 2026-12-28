@@ -32,4 +32,13 @@ install -m 0644 "${SCRIPT_DIR}/jail.d/nginx-scanners.conf" /etc/fail2ban/jail.d/
 echo "[INFO] Recargando configuración de Fail2ban..."
 fail2ban-client reload
 
-echo "[OK] Cárceles snm-api-abuse y nginx-scanners activas en Fail2ban."
+# Sincronizar en caliente cualquier IP ya baneada en nginx-scanners hacia el mapa L7 de Nginx
+if fail2ban-client status nginx-scanners >/dev/null 2>&1; then
+    for ip in $(fail2ban-client get nginx-scanners banip 2>/dev/null || true); do
+        if ! /usr/bin/geoiplookup "${ip}" 2>/dev/null | grep -q "ES, Spain"; then
+            /usr/local/sbin/snm-f2b-nginx-sync ban "${ip}"
+        fi
+    done
+fi
+
+echo "[OK] Cárceles snm-api-abuse y nginx-scanners activas y sincronizadas con Nginx L7."
