@@ -40,7 +40,7 @@ El objeto `alerta` completo está en `README.md` §4.2. Varios clientes con el m
 
 **Obligaciones del cliente** (para `../bots-webhooks/`): guardar su último `transicion_id` después de procesarlo; ser idempotente por `transicion_id`; reconectar con espera de 1 a 30 s si no hay latido en 90 s o se cierra la conexión; reconocer la reapertura (transición `abierta` de un `alerta.id` ya conocido); tolerar claves nuevas en `datos`.
 
-### Esquema (`migrations/001_tablas.sql`)
+### Esquema (`migrations/001_tablas.sql`, `003_alert_thresholds.sql`, `004_coordinated_routers.sql`)
 
 ```sql
 CREATE TABLE alerta (
@@ -95,6 +95,21 @@ CREATE TABLE catalogo (
   tipos          text[],                               -- tipos que puede emitir la regla
   actualizado_en timestamptz NOT NULL,
   PRIMARY KEY (clase, id)
+);
+
+CREATE TABLE alert_thresholds (
+  role_group    varchar(32) NOT NULL,
+  parameter     varchar(64) NOT NULL,
+  value_numeric double precision NOT NULL,
+  unit          varchar(16) NOT NULL DEFAULT 'number',
+  description   text,
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (role_group, parameter)
+);
+
+CREATE TABLE coordinated_routers_sync (
+  node_id    varchar(16) PRIMARY KEY,                  -- '!a1b2c3d4' reconocido en Andalucía
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE esquema_version (version integer PRIMARY KEY, aplicada_en timestamptz NOT NULL DEFAULT now());
@@ -199,5 +214,5 @@ Protocolo del socket (arriba), objeto `alerta` (`README.md` §4.2) y vistas `api
 5. Dado `socat - UNIX-CONNECT:/run/snm/alertas.sock` en un contenedor sin el GID `10500` / Cuando conecta / Entonces `Permission denied`; con el GID y sin saludo en 10 s, el servidor cierra.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-09
+> Creado: 2026-10-07 · Última revisión: 2026-12-29
 

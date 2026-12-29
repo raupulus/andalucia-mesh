@@ -542,3 +542,59 @@ def test_regla_es_infraestructura_fallback_unpopulated_roles() -> None:
     assert alts_silent[0].riesgo == "medio"
 
 
+def test_regla_router_role_sincronizacion_dinamica_routers_conocidos() -> None:
+    """Verifica que router-role exime y resuelve en caliente cualquier router conocido/gestionado sincronizado en GestorUmbrales."""
+    from detector.motor.protocolos import AlertaAbierta
+    from detector.reglas.router_role import ConfigRouterRole, ReglaRouterRole
+
+    regla = ReglaRouterRole(ConfigRouterRole(routers_coordinados=[]))
+    gestor = GestorUmbrales()
+    estado = EstadoMotor()
+    bases = LineasBase()
+    t0 = datetime(2026, 10, 1, 12, 0, 0, tzinfo=UTC)
+
+    nodo = estado.obtener_o_crear_nodo("!ca01cafe", t0)
+    nodo.role = "ROUTER"
+    nodo.province = "ES-CA"
+    nodo.short = "CA01"
+
+    ctx = Contexto(
+        ahora=t0,
+        evento=Tick(ahora=t0),
+        nodo=nodo,
+        estado=estado,
+        bases=bases,
+        config=regla.config,
+        general=MagicMock(),
+        es_infraestructura=lambda _: True,
+        umbrales=gestor,
+    )
+
+    # 1. Inicialmente no está sincronizado -> dispara alerta medio
+    alts = regla.comprobar(ctx)
+    assert len(alts) == 1
+    assert alts[0].regla == "router-role"
+
+    abierta = AlertaAbierta(
+        id="01TESTROUTERROLE0000000001",
+        regla="router-role",
+        nodo="!ca01cafe",
+        riesgo="medio",
+        tipo="infraestructura",
+        mensaje=alts[0].mensaje,
+    )
+    assert regla.sigue_activa(ctx, abierta) is True
+
+    # 2. El Portal empuja los routers conocidos/gestionados de Andalucía (normalizando mayúsculas o falta de !)
+    gestor.actualizar_desde_dict({
+        "version": 1728660000,
+        "routers_coordinados": ["CA01CAFE", "!se02beef"],
+    })
+    assert "!ca01cafe" in gestor.routers_coordinados
+    assert "!se02beef" in gestor.routers_coordinados
+
+    # Ya no genera alerta y resuelve automáticamente la existente
+    assert len(regla.comprobar(ctx)) == 0
+    assert regla.sigue_activa(ctx, abierta) is False
+
+

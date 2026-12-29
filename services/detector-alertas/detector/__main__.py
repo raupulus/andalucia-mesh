@@ -51,6 +51,7 @@ async def ejecutar_servicio(settings: Settings) -> None:
                 logger.info("Estado previo restaurado exitosamente en el motor.")
             await GestorInstantaneas.restaurar_ciclo_desde_db(conn, motor.ciclo)
         await motor.umbrales.verificar_y_recargar_db(persistencia.pool)
+        await motor.umbrales.verificar_y_recargar_routers_db(persistencia.pool)
 
     # 4. Servidor de Socket UNIX de salida
     socket_alertas = ServidorSocketAlertas(settings, persistencia)
@@ -121,6 +122,7 @@ async def ejecutar_servicio(settings: Settings) -> None:
                 await asyncio.sleep(60)
                 if persistencia.conectado and persistencia.pool:
                     await motor.umbrales.verificar_y_recargar_db(persistencia.pool)
+                    await motor.umbrales.verificar_y_recargar_routers_db(persistencia.pool)
             except asyncio.CancelledError:
                 break
             except Exception as e:

@@ -7,7 +7,10 @@ namespace Tests\Feature;
 use App\Filament\Resources\CoordinatedRouters\Pages\ListCoordinatedRouters;
 use App\Models\CoordinatedRouter;
 use App\Models\User;
+use App\Services\AlertThresholdService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -238,5 +241,63 @@ class CoordinatedRoutersTest extends TestCase
         $response->assertSee('MAL1');
         $response->assertSee('Málaga');
         $response->assertSee('Gestionado');
+    }
+
+    /**
+     * Comprueba que todos los routers conocidos (managed y known) en provincias de Andalucía se sincronizan con detector-alertas, excluyendo new y FUERA.
+     */
+    public function test_sincroniza_routers_conocidos_y_gestionados_de_andalucia_con_detector(): void
+    {
+        Http::fake([
+            '*/internal/recargar-umbrales' => Http::response(['ok' => true, 'status' => 'reloaded'], 200),
+        ]);
+
+        $operador = User::factory()->create([
+            'email' => 'sync@andalucia.mesh',
+            'activo' => true,
+        ]);
+
+        CoordinatedRouter::create([
+            'node_id' => '!1111aaaa',
+            'short_name' => 'CA01',
+            'province' => 'ES-CA',
+            'role' => 'ROUTER',
+            'status' => CoordinatedRouter::STATUS_MANAGED,
+        ]);
+        CoordinatedRouter::create([
+            'node_id' => '!2222BBBB',
+            'short_name' => 'SE02',
+            'province' => 'ES-SE',
+            'role' => 'REPEATER',
+            'status' => CoordinatedRouter::STATUS_KNOWN,
+        ]);
+        $nuevo = CoordinatedRouter::create([
+            'node_id' => '!3333cccc',
+            'short_name' => 'GR03',
+            'province' => 'ES-GR',
+            'role' => 'ROUTER',
+            'status' => CoordinatedRouter::STATUS_NEW,
+        ]);
+        CoordinatedRouter::create([
+            'node_id' => '!4444dddd',
+            'short_name' => 'EXT1',
+            'province' => 'FUERA',
+            'role' => 'ROUTER',
+            'status' => CoordinatedRouter::STATUS_KNOWN,
+        ]);
+
+        $service = app(AlertThresholdService::class);
+        $this->assertSame(['!1111aaaa', '!2222bbbb'], $service->getRecognizedAndaluciaRouterIds());
+
+        // Al marcar GR03 como Conocido desde la tabla Filament, empuja los 3 routers andaluces reconocidos al detector
+        $this->actingAs($operador);
+        Livewire::test(ListCoordinatedRouters::class)
+            ->callTableAction('mark_known', $nuevo)
+            ->assertHasNoTableActionErrors();
+
+        Http::assertSent(function (Request $request): bool {
+            return str_contains($request->url(), '/internal/recargar-umbrales')
+                && ($request['routers_coordinados'] ?? null) === ['!1111aaaa', '!2222bbbb', '!3333cccc'];
+        });
     }
 }

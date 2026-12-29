@@ -60,7 +60,7 @@
 | RN-36 | Los bots no leen conversaciones ni guardan nombres de grupos o usuarios; guardan lo que envían | Ídem |
 | RN-37 | Panel de operadores privado con estado de todas las piezas; sin página de estado pública | [14-operator-panel](portal/14-operator-panel.md) |
 | RN-38 | Los comandos de consulta de routers (`/battery` y `/routers`) agrupan obligatoriamente por provincia andaluza y nunca muestran nodos ubicados fuera de Andalucía | [bots-webhooks](bots-webhooks/README.md) |
-| RN-39 | Ámbito geográfico y coordinación de infraestructura: toda alerta identifica si el nodo pertenece a Andalucía (`dentro_andalucia: true`) y su provincia (`ES-AL`..`ES-SE`); las anomalías de gobernanza (`router-role`) y solares (`sunset-battery`) descartan estrictamente nodos de fuera (`FUERA`). El panel operador gestiona la infraestructura coordinada agrupada por provincias andaluzas | [portal](portal/14-operator-panel.md), [detector-alertas](detector-alertas/02-rule-catalog.md) |
+| RN-39 | Ámbito geográfico y coordinación de infraestructura: toda alerta identifica si el nodo pertenece a Andalucía (`dentro_andalucia: true`) y su provincia (`ES-AL`..`ES-SE`); las anomalías de gobernanza (`router-role`) y solares (`sunset-battery`) descartan estrictamente nodos de fuera (`FUERA`). El panel operador gestiona la infraestructura agrupada por provincias andaluzas y sincroniza en caliente hacia `detector-alertas` todos los routers reconocidos (`managed` y `known`) en cualquiera de las 8 provincias de Andalucía para eximirlos de `router-role` (alertando solo sobre routers nuevos/desconocidos `new` o no registrados) | [portal](portal/14-operator-panel.md), [detector-alertas](detector-alertas/02-rule-catalog.md) |
 
 ## 6. Portal, API y chat
 
@@ -92,6 +92,7 @@
 | 2026-10-08 | RN-11, RN-32, RN-39 | Reajuste integral de umbrales del detector de alertas (baterías 60/40 y 35/15; reinicios 3/5m y 5/10m; saturación 60% routers / 40% clientes; ráfagas de telemetría y texto; sondeos; 20:00 h solar; traceroute; tráfico privado; posiciones GPS continuas) y nuevo módulo Filament de routers coordinados agrupado por provincias andaluzas con descarte de nodos exteriores | Responsable del proyecto |
 | 2026-10-09 | RN-32, RN-33 | Prohibición estricta de avisos hacia usuarios o nodos (observador pasivo); descarte de cese de GPS y desfase de reloj; ajuste umbrales airtime-high (4/6/8 %); gestión manual de routers coordinados ante cambios de firmware en /admin/coordinated-routers | Responsable del proyecto |
 | 2026-10-09 | RN-05 | Autorización explícita de visualización de coordenadas geográficas en el mapa interactivo (/mapa) para nodos con OK to MQTT (RN-03), manteniendo la agregación por provincia en el resto del portal y API | Responsable del proyecto |
+| 2026-12-29 | RN-39 | Sincronización automática en caliente de todos los routers reconocidos (`managed` y `known`) en las 8 provincias de Andalucía hacia `detector-alertas` para la regla `router-role` | Responsable del proyecto |
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-09
+> Creado: 2026-10-07 · Última revisión: 2026-12-29

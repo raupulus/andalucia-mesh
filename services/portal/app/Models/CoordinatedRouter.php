@@ -173,6 +173,18 @@ class CoordinatedRouter extends Model
     }
 
     /**
+     * Scope para filtrar todos los routers reconocidos (gestionados y conocidos) dentro de Andalucía.
+     *
+     * @param  Builder<CoordinatedRouter>  $query
+     * @return Builder<CoordinatedRouter>
+     */
+    public function scopeRecognizedInAndalucia(Builder $query): Builder
+    {
+        return $query->whereIn('province', array_keys(self::PROVINCES))
+            ->whereIn('status', [self::STATUS_MANAGED, self::STATUS_KNOWN]);
+    }
+
+    /**
      * Scope para filtrar routers nuevos detectados pendientes de revisión.
      *
      * @param  Builder<CoordinatedRouter>  $query

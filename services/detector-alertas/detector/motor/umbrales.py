@@ -112,6 +112,13 @@ class GestorUmbrales:
         self.config: UmbralesConfig = config or UmbralesConfig.por_defecto()
         self.version: int = self.config.version
         self.ultima_recarga: datetime = self.config.actualizado_en
+        self.routers_coordinados: frozenset[str] = frozenset()
+
+    @staticmethod
+    def normalizar_node_id(node_id: str) -> str:
+        """Normaliza un identificador de nodo al formato canónico en minúsculas '!xxxxxxxx'."""
+        limpio = node_id.strip().lstrip("!").lower()
+        return f"!{limpio}" if limpio else ""
 
     @staticmethod
     def resolver_grupo(rol: str | None) -> str:
@@ -164,14 +171,24 @@ class GestorUmbrales:
             actualizado_en=ahora,
         )
 
+        # Actualizar lista de routers conocidos/gestionados en Andalucía si viene en la carga
+        if "routers_coordinados" in datos and isinstance(datos["routers_coordinados"], (list, tuple, set, frozenset)):
+            normalizados = {
+                self.normalizar_node_id(str(nid))
+                for nid in datos["routers_coordinados"]
+                if str(nid).strip()
+            }
+            self.routers_coordinados = frozenset(n for n in normalizados if n)
+
         # Asignación atómica de puntero en memoria
         self.config = nueva_config
         self.version = version
         self.ultima_recarga = ahora
 
         logger.info(
-            "Umbrales en RAM actualizados atómicamente a versión %d (recargado en %s)",
+            "Umbrales en RAM actualizados atómicamente a versión %d (%d routers reconocidos, recargado en %s)",
             version,
+            len(self.routers_coordinados),
             ahora.isoformat(),
         )
         return version
@@ -225,4 +242,28 @@ class GestorUmbrales:
             return False
         except Exception as e:
             logger.debug("Sondeo periódico de umbrales omitido (DB no accesible o tabla inexistente): %s", e)
+            return False
+
+    async def verificar_y_recargar_routers_db(self, pool: Any) -> bool:
+        """Restaura o sincroniza desde PostgreSQL la lista de routers reconocidos en Andalucía."""
+        if not pool:
+            return False
+
+        query = "SELECT node_id FROM coordinated_routers_sync;"
+        try:
+            async with pool.acquire() as conn:
+                filas = await conn.fetch(query)
+
+            nuevos = frozenset(
+                n
+                for n in (self.normalizar_node_id(str(f["node_id"])) for f in filas if "node_id" in f)
+                if n
+            )
+            if nuevos != self.routers_coordinados:
+                self.routers_coordinados = nuevos
+                logger.info("Lista de routers reconocidos sincronizada desde DB (%d nodos)", len(nuevos))
+                return True
+            return False
+        except Exception as e:
+            logger.debug("Sondeo de routers coordinados omitido (DB no accesible o tabla inexistente): %s", e)
             return False

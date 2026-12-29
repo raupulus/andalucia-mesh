@@ -18,14 +18,17 @@ def test_migraciones_sql_vistas_contrato() -> None:
     f_tablas = base_dir / "migrations" / "001_tablas.sql"
     f_vistas = base_dir / "migrations" / "002_vistas.sql"
     f_umbrales = base_dir / "migrations" / "003_alert_thresholds.sql"
+    f_routers = base_dir / "migrations" / "004_coordinated_routers.sql"
 
     assert f_tablas.is_file(), "El archivo 001_tablas.sql debe existir"
     assert f_vistas.is_file(), "El archivo 002_vistas.sql debe existir"
     assert f_umbrales.is_file(), "El archivo 003_alert_thresholds.sql debe existir"
+    assert f_routers.is_file(), "El archivo 004_coordinated_routers.sql debe existir"
 
     txt_tablas = f_tablas.read_text(encoding="utf-8")
     txt_vistas = f_vistas.read_text(encoding="utf-8")
     txt_umbrales = f_umbrales.read_text(encoding="utf-8")
+    txt_routers = f_routers.read_text(encoding="utf-8")
 
     # Tablas indispensables
     assert "CREATE TABLE IF NOT EXISTS alerta" in txt_tablas
@@ -33,6 +36,7 @@ def test_migraciones_sql_vistas_contrato() -> None:
     assert "CREATE TABLE IF NOT EXISTS estado_snapshot" in txt_tablas
     assert "CREATE TABLE IF NOT EXISTS catalogo" in txt_tablas
     assert "CREATE TABLE IF NOT EXISTS alert_thresholds" in txt_umbrales
+    assert "CREATE TABLE IF NOT EXISTS coordinated_routers_sync" in txt_routers
 
 
     # Vistas de contrato para el Portal

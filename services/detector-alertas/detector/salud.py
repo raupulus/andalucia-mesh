@@ -119,6 +119,7 @@ class ServidorSalud:
             "umbrales": {
                 "version": self.motor.umbrales.version,
                 "ultima_recarga": self.motor.umbrales.ultima_recarga.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "routers_coordinados": len(self.motor.umbrales.routers_coordinados),
             },
         }
 
@@ -155,9 +156,19 @@ class ServidorSalud:
                 except Exception as e_db:
                     logger.warning("No se pudieron persistir los umbrales en DB tras recarga HTTP: %s", e_db)
 
+            if "routers_coordinados" in datos and self.persistencia.conectado:
+                try:
+                    await self.persistencia.guardar_routers_coordinados(
+                        self.motor.umbrales.routers_coordinados,
+                        self.motor.umbrales.ultima_recarga,
+                    )
+                except Exception as e_rtr:
+                    logger.warning("No se pudieron persistir los routers coordinados en DB tras recarga HTTP: %s", e_rtr)
+
             return web.json_response({
                 "status": "reloaded",
                 "version": version,
+                "routers_coordinados": len(self.motor.umbrales.routers_coordinados),
                 "ok": True,
             })
         except Exception as e:

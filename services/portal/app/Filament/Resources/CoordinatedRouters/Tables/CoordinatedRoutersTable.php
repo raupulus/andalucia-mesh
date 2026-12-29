@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\CoordinatedRouters\Tables;
 
 use App\Models\CoordinatedRouter;
+use App\Services\AlertThresholdService;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -126,6 +127,7 @@ class CoordinatedRoutersTable
                     ->visible(fn (CoordinatedRouter $record): bool => ! (auth()->user()?->isEditor() ?? false) && ! $record->isManaged())
                     ->action(function (CoordinatedRouter $record): void {
                         $record->update(['status' => CoordinatedRouter::STATUS_MANAGED]);
+                        app(AlertThresholdService::class)->syncWithDetector();
                         Notification::make()
                             ->title(__('admin.coordinated_routers.notify_status_managed', ['node' => $record->short_name ?: $record->node_id]))
                             ->success()
@@ -139,6 +141,7 @@ class CoordinatedRoutersTable
                     ->visible(fn (CoordinatedRouter $record): bool => ! (auth()->user()?->isEditor() ?? false) && ! $record->isKnown())
                     ->action(function (CoordinatedRouter $record): void {
                         $record->update(['status' => CoordinatedRouter::STATUS_KNOWN]);
+                        app(AlertThresholdService::class)->syncWithDetector();
                         Notification::make()
                             ->title(__('admin.coordinated_routers.notify_status_known', ['node' => $record->short_name ?: $record->node_id]))
                             ->warning()
@@ -152,6 +155,7 @@ class CoordinatedRoutersTable
                     ->visible(fn (CoordinatedRouter $record): bool => ! (auth()->user()?->isEditor() ?? false) && ! $record->isNew())
                     ->action(function (CoordinatedRouter $record): void {
                         $record->update(['status' => CoordinatedRouter::STATUS_NEW]);
+                        app(AlertThresholdService::class)->syncWithDetector();
                         Notification::make()
                             ->title(__('admin.coordinated_routers.notify_status_new', ['node' => $record->short_name ?: $record->node_id]))
                             ->danger()
@@ -164,7 +168,8 @@ class CoordinatedRoutersTable
                     ->visible(fn (): bool => ! (auth()->user()?->isEditor() ?? false)),
 
                 DeleteAction::make()
-                    ->visible(fn (): bool => ! (auth()->user()?->isEditor() ?? false)),
+                    ->visible(fn (): bool => ! (auth()->user()?->isEditor() ?? false))
+                    ->after(fn () => app(AlertThresholdService::class)->syncWithDetector()),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
@@ -174,6 +179,7 @@ class CoordinatedRoutersTable
                         ->color('success')
                         ->action(function (Collection $records): void {
                             $records->each(fn (CoordinatedRouter $r) => $r->update(['status' => CoordinatedRouter::STATUS_MANAGED]));
+                            app(AlertThresholdService::class)->syncWithDetector();
                             Notification::make()
                                 ->title(__('admin.coordinated_routers.notify_bulk_success'))
                                 ->success()
@@ -186,13 +192,15 @@ class CoordinatedRoutersTable
                         ->color('warning')
                         ->action(function (Collection $records): void {
                             $records->each(fn (CoordinatedRouter $r) => $r->update(['status' => CoordinatedRouter::STATUS_KNOWN]));
+                            app(AlertThresholdService::class)->syncWithDetector();
                             Notification::make()
                                 ->title(__('admin.coordinated_routers.notify_bulk_success'))
                                 ->warning()
                                 ->send();
                         }),
 
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->after(fn () => app(AlertThresholdService::class)->syncWithDetector()),
                 ])->visible(fn (): bool => ! (auth()->user()?->isEditor() ?? false)),
             ]);
     }

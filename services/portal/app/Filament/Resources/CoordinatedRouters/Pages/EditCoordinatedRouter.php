@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\CoordinatedRouters\Pages;
 
 use App\Filament\Resources\CoordinatedRouters\CoordinatedRouterResource;
+use App\Services\AlertThresholdService;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
@@ -18,7 +19,13 @@ class EditCoordinatedRouter extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make(),
+            DeleteAction::make()
+                ->after(fn () => app(AlertThresholdService::class)->syncWithDetector()),
         ];
+    }
+
+    protected function afterSave(): void
+    {
+        app(AlertThresholdService::class)->syncWithDetector();
     }
 }

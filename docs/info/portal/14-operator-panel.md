@@ -148,7 +148,7 @@ Gestión y gobernanza comunitaria de la infraestructura de repetidores en Andalu
 - **Objetivo:** Registrar formalmente qué repetidores y routers (`ROUTER`, `ROUTER_LATE`, `REPEATER`) están coordinados y aprobados por la comunidad andaluza, clasificar los conocidos y detectar routers nuevos no controlados para evitar bucles o saturación de la malla.
 - **Estados de gobernanza y coordinación:**
   - **Gestionado (`managed`, badge verde):** Routers aprobados, conocidos y coordinados oficialmente por los administradores de Andalucía Mesh. Representan la infraestructura formal de la red.
-  - **Conocido (`known`, badge ámbar/aviso):** Routers cuya existencia es asumida y tolerada por la comunidad, pero no están bajo control directo de los administradores (por ejemplo, instalados por usuarios particulares sin consulta previa y que no desean retirar).
+  - **Conocido (`known`, badge ámbar/aviso):** Routers cuya existencia es asumida y tolerada por la comunidad, pero no están bajo control directo de los administradores (por ejemplo, instalados por usuarios particulares sin consulta previa y que no desean retirar). Tanto los routers `managed` como los `known` situados en cualquiera de las 8 provincias de Andalucía se sincronizan automáticamente en caliente hacia `detector-alertas` (`POST /internal/recargar-umbrales`, persistidos en `coordinated_routers_sync` y auditados cada minuto por `ComprobarServicios`), quedando exentos de la alerta `router-role` y resolviéndola de inmediato si estaba abierta.
   - **Nuevo (`new`, badge rojo/peligro):** Routers recién detectados en la malla que aún no han sido evaluados. Son el foco prioritario de atención porque la activación de roles router de forma descontrolada o en cotas inadecuadas causa saturación de tráfico y bucles destructivos en la red LoRa.
 - **Agrupación y filtros por provincia:**
   - La tabla está agrupada por defecto por provincia andaluza (`Group::make('province')->defaultGroup('province')`), presentando el nombre oficial de cada provincia (`Cádiz`, `Sevilla`, `Málaga`, etc.) como encabezado de sección.
@@ -329,5 +329,5 @@ Gestión y publicación de páginas y artículos divulgativos (base `portal`, ta
 Alta y baja de gateways en Mosquitto y edición de textos del portal. Cada una exige definir cómo el portal entrega la configuración al otro servicio sin escribir en su base.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-14
+> Creado: 2026-10-07 · Última revisión: 2026-12-29
 

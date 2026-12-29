@@ -30,8 +30,19 @@ class ReglaRouterRole:
         """Inicializa la regla."""
         self.config = config or ConfigRouterRole()
 
+    def _obtener_coordinados(self, ctx: Contexto) -> set[str]:
+        """Combina los routers configurados en YAML con los reconocidos y sincronizados desde el panel."""
+        coordinados = {
+            f"!{r.strip().lstrip('!').lower()}"
+            for r in self.config.routers_coordinados
+            if r.strip()
+        }
+        if ctx.umbrales is not None and ctx.umbrales.routers_coordinados:
+            coordinados |= set(ctx.umbrales.routers_coordinados)
+        return coordinados
+
     def comprobar(self, ctx: Contexto) -> list[Alerta]:
-        """Evalúa si un nodo emite como ROUTER en Andalucía sin estar en la lista de aprobados."""
+        """Evalúa si un nodo emite como ROUTER en Andalucía sin estar en la lista de reconocidos."""
         if ctx.nodo is None:
             return []
 
@@ -43,8 +54,9 @@ class ReglaRouterRole:
         if not ctx.nodo.dentro_andalucia or ctx.nodo.province == "FUERA":
             return []
 
-        coordinados = set(self.config.routers_coordinados)
-        if ctx.nodo.node_id in coordinados:
+        coordinados = self._obtener_coordinados(ctx)
+        nodo_id_norm = f"!{ctx.nodo.node_id.strip().lstrip('!').lower()}"
+        if nodo_id_norm in coordinados:
             return []
 
         nombre_corto = ctx.nodo.short or ctx.nodo.node_id
@@ -77,5 +89,6 @@ class ReglaRouterRole:
         if not nodo.dentro_andalucia or nodo.province == "FUERA":
             return False
 
-        coordinados = set(self.config.routers_coordinados)
-        return nodo.node_id not in coordinados
+        coordinados = self._obtener_coordinados(ctx)
+        nodo_id_norm = f"!{nodo.node_id.strip().lstrip('!').lower()}"
+        return nodo_id_norm not in coordinados

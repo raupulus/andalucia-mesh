@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\AlertThreshold;
+use App\Models\CoordinatedRouter;
 use Database\Seeders\AlertThresholdSeeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -208,16 +209,86 @@ class AlertThresholdService
     }
 
     /**
+     * Devuelve los identificadores canónicos (!xxxxxxxx) de todos los routers conocidos o gestionados en Andalucía.
+     *
+     * @return list<string>
+     */
+    public function getRecognizedAndaluciaRouterIds(): array
+    {
+        try {
+            $rawIds = CoordinatedRouter::query()
+                ->recognizedInAndalucia()
+                ->pluck('node_id')
+                ->all();
+
+            $normalized = [];
+            foreach ($rawIds as $rawId) {
+                $clean = ltrim(strtolower(trim((string) $rawId)), '!');
+                if ($clean !== '') {
+                    $normalized['!'.$clean] = true;
+                }
+            }
+
+            $ids = array_keys($normalized);
+            sort($ids);
+
+            return $ids;
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Calcula la marca temporal UNIX más reciente entre umbrales y routers coordinados.
+     */
+    public function getLatestVersionTimestamp(): int
+    {
+        $maxTs = 0;
+
+        foreach ([AlertThreshold::class, CoordinatedRouter::class] as $modelClass) {
+            try {
+                $raw = $modelClass::query()->max('updated_at');
+                if ($raw instanceof \DateTimeInterface) {
+                    $maxTs = max($maxTs, $raw->getTimestamp());
+                } elseif (is_string($raw) && $raw !== '') {
+                    $parsed = strtotime($raw);
+                    if ($parsed !== false) {
+                        $maxTs = max($maxTs, $parsed);
+                    }
+                }
+            } catch (Throwable) {
+                // Ignorar si alguna tabla no está disponible durante migraciones o pruebas aisladas
+            }
+        }
+
+        return $maxTs;
+    }
+
+    /**
+     * Sincroniza en caliente los umbrales y la lista de routers conocidos de Andalucía hacia detector-alertas.
+     */
+    public function syncWithDetector(): bool
+    {
+        return $this->notifyDetector($this->getAllThresholds());
+    }
+
+    /**
      * Envía una notificación HTTP POST al microservicio detector-alertas para recargar en RAM.
      *
      * @param  array<string, array<string, float>>  $matrix
      */
     public function notifyDetector(array $matrix, ?int $version = null): bool
     {
-        $url = rtrim((string) config('servicios.detector_api.url', 'http://detector-alertas:8080'), '/').'/internal/recargar-umbrales';
+        $baseUrl = trim((string) config('servicios.detector_api.url', ''));
+        if ($baseUrl === '') {
+            $baseUrl = 'http://detector-alertas:8080';
+        }
+        $url = rtrim($baseUrl, '/').'/internal/recargar-umbrales';
         $secret = (string) config('servicios.detector_api.secret', '');
         $timeout = (int) config('servicios.detector_api.timeout', 5);
-        $v = $version ?? (int) (AlertThreshold::max('updated_at')?->timestamp ?? time());
+        $latestTs = $this->getLatestVersionTimestamp();
+        $v = $version ?? ($latestTs > 0 ? $latestTs : time());
+        $routersCoordinados = $this->getRecognizedAndaluciaRouterIds();
 
         try {
             $response = Http::timeout($timeout)
@@ -228,6 +299,7 @@ class AlertThresholdService
                 ->post($url, [
                     'version' => $v,
                     'umbrales' => $matrix,
+                    'routers_coordinados' => $routersCoordinados,
                 ]);
 
             if ($response->successful()) {

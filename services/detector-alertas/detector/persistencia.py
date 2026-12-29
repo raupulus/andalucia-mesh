@@ -404,3 +404,29 @@ class GestorPersistencia:
             logger.warning("No se pudieron persistir los umbrales en DB: %s", e)
             return False
 
+    async def guardar_routers_coordinados(
+        self,
+        routers: list[str] | set[str] | frozenset[str],
+        updated_at: datetime | None = None,
+    ) -> bool:
+        """Persiste atómicamente la lista de routers reconocidos de Andalucía para tolerancia a reinicios."""
+        if not self.pool or not self.conectado:
+            return False
+
+        ts = updated_at or datetime.now(UTC)
+        filas = [(str(nid).strip().lower(), ts) for nid in routers if str(nid).strip()]
+
+        try:
+            async with self.pool.acquire() as conn, conn.transaction():
+                await conn.execute("DELETE FROM coordinated_routers_sync;")
+                if filas:
+                    await conn.executemany(
+                        "INSERT INTO coordinated_routers_sync (node_id, updated_at) VALUES ($1, $2) ON CONFLICT (node_id) DO NOTHING;",
+                        filas,
+                    )
+            logger.info("Persistidos %d routers reconocidos de Andalucía en PostgreSQL", len(filas))
+            return True
+        except Exception as e:
+            logger.warning("No se pudieron persistir los routers coordinados en DB: %s", e)
+            return False
+
