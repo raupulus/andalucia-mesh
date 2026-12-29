@@ -124,6 +124,8 @@ class MotorEnvios:
         regla = str(alerta.get("regla", ""))
         riesgo = str(alerta.get("riesgo", "medio")).lower()
         tipo = str(alerta.get("tipo", "infraestructura")).lower()
+        if regla and not self.catalogo.tiene_elementos_conocidos(regla, riesgo, tipo):
+            self.catalogo.solicitar_recarga_en_segundo_plano()
         nodo = str(alerta.get("nodo", ""))
         nodo_info = alerta.get("nodo_info") or {}
         es_exterior = es_nodo_exterior(nodo, nodo_info)

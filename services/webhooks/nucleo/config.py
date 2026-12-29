@@ -17,7 +17,7 @@ class ConfiguracionBase(BaseSettings):
     )
 
     project_name: str = "Andalucía Mesh"
-    project_domain: str = "mesh.desdechipiona.es"
+    project_domain: str = "mesh.example.org"
     project_contact: str = "public@raupulus.dev"
     tz: str = "Europe/Madrid"
 
@@ -37,7 +37,7 @@ class ConfiguracionBase(BaseSettings):
 class ConfiguracionBots(ConfiguracionBase):
     """Variables adicionales específicas para los bots de Telegram y Discord."""
 
-    portal_api_url: str = "https://mesh.desdechipiona.es/api/v1"
+    portal_api_url: str = "http://portal:8080/api/v1"
     bot_riesgos_defecto: str = "alto"
     bot_tipos_defecto: str = "infraestructura"
     bot_exterior_defecto: bool = False

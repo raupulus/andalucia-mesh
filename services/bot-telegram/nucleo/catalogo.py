@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import logging
+import time
 from typing import Any
 
 from nucleo.api_portal import ClientePortal
@@ -17,6 +18,8 @@ class GestorCatalogo:
         """Inicializa el catálogo con los valores de reserva mínimos."""
         self.cliente_portal = cliente_portal
         self._tarea_recarga: asyncio.Task[None] | None = None
+        self._tarea_recarga_puntual: asyncio.Task[bool] | None = None
+        self._ultima_recarga_puntual: float = 0.0
         self._deteniendo: bool = False
 
         # Catálogo mínimo de reserva
@@ -46,6 +49,11 @@ class GestorCatalogo:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._tarea_recarga
             self._tarea_recarga = None
+        if self._tarea_recarga_puntual:
+            self._tarea_recarga_puntual.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._tarea_recarga_puntual
+            self._tarea_recarga_puntual = None
         logger.info("Gestor de catálogo detenido.")
 
     async def recargar(self) -> bool:
@@ -59,8 +67,9 @@ class GestorCatalogo:
             self.riesgos = datos["risks"]
         if "types" in datos and isinstance(datos["types"], list) and datos["types"]:
             self.tipos = datos["types"]
-        if "rules" in datos and isinstance(datos["rules"], list):
-            self.reglas = datos["rules"]
+        reglas_raw = datos.get("rules") if isinstance(datos.get("rules"), list) else datos.get("items")
+        if isinstance(reglas_raw, list):
+            self.reglas = reglas_raw
 
         logger.info(
             "Catálogo actualizado: %d riesgos, %d tipos, %d reglas.",
@@ -102,11 +111,32 @@ class GestorCatalogo:
         return tipo_id.capitalize()
 
     def nombre_regla(self, regla_id: str) -> str:
-        """Devuelve el nombre legible de una regla."""
+        """Devuelve el nombre legible de una regla admitiendo claves 'id' y 'rule_id'."""
         for r in self.reglas:
-            if r["id"] == regla_id:
+            rid = r.get("id") or r.get("rule_id")
+            if rid == regla_id:
                 return str(r.get("name", regla_id))
         return regla_id
+
+    def tiene_elementos_conocidos(self, regla_id: str, riesgo_id: str, tipo_id: str) -> bool:
+        """Comprueba si la regla, el riesgo y el tipo figuran ya en el catálogo en memoria."""
+        riesgo_ok = any(str(r.get("id", "")).lower() == riesgo_id.lower() for r in self.riesgos)
+        tipo_ok = any(str(t.get("id", "")).lower() == tipo_id.lower() for t in self.tipos)
+        regla_ok = any((r.get("id") or r.get("rule_id")) == regla_id for r in self.reglas)
+        return riesgo_ok and tipo_ok and regla_ok
+
+    def solicitar_recarga_en_segundo_plano(self) -> None:
+        """Dispara una recarga asíncrona no bloqueante si aparece un elemento nuevo (enfriamiento 60 s)."""
+        if self._deteniendo:
+            return
+        ahora = time.monotonic()
+        if self._ultima_recarga_puntual > 0.0 and (ahora - self._ultima_recarga_puntual) < 60.0:
+            return
+        if self._tarea_recarga_puntual and not self._tarea_recarga_puntual.done():
+            return
+        self._ultima_recarga_puntual = ahora
+        with contextlib.suppress(RuntimeError):
+            self._tarea_recarga_puntual = asyncio.create_task(self.recargar())
 
     def orden_riesgo(self, riesgo_id: str) -> int:
         """Devuelve el índice de severidad de un riesgo (0 menor severidad)."""

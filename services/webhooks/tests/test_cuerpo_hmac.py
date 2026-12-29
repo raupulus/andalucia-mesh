@@ -17,7 +17,7 @@ def test_vector_prueba_canonico() -> None:
         transicion_es="ping",
         first_delivery=False,
         alerta_dict=None,
-        dominio_proyecto="mesh.desdechipiona.es",
+        dominio_proyecto="mesh.example.org",
         fecha_creacion=fecha,
     )
 
@@ -56,11 +56,11 @@ def test_cuerpo_alerta_completa() -> None:
         transicion_es="abierta",
         first_delivery=True,
         alerta_dict=alerta,
-        dominio_proyecto="mesh.desdechipiona.es",
+        dominio_proyecto="mesh.example.org",
         fecha_creacion=datetime(2026, 10, 1, 15, 0, 2, tzinfo=UTC),
     )
 
     assert '"transition":"opened"' in cuerpo_str
     assert '"first_delivery":true' in cuerpo_str
     assert '"state":"open"' in cuerpo_str
-    assert '"url":"https://mesh.desdechipiona.es/alertas/01JABCDXYZ7Q8R9S0T1V2W3X4Y"' in cuerpo_str
+    assert '"url":"https://mesh.example.org/alertas/01JABCDXYZ7Q8R9S0T1V2W3X4Y"' in cuerpo_str

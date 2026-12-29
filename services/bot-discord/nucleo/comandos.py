@@ -1,5 +1,6 @@
 """Lógica unificada de ejecución y formateo de comandos de consulta y configuración."""
 
+import contextlib
 from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -137,25 +138,34 @@ class GestorComandos:
             f"Carga media del canal en Andalucía: {avg_andalucia} %",
         ]
 
-        # Provincias de mayor a menor carga
+        # Provincias de mayor a menor carga con cortes dinámicos del portal
         provincias_raw = chutil.get("provinces", [])
-        prov_items: list[tuple[str, float | None]] = []
+        th_raw = chutil.get("thresholds")
+        umbrales_chutil: dict[str, Any] = th_raw if isinstance(th_raw, dict) else {}
+        try:
+            corte_bajo = float(umbrales_chutil.get("chutil_low_pct", 20.0))
+            corte_alto = float(umbrales_chutil.get("chutil_high_pct", 40.0))
+        except (TypeError, ValueError):
+            corte_bajo, corte_alto = 20.0, 40.0
+
+        prov_items: list[tuple[str, float | None, str | None]] = []
         for p in provincias_raw:
             c = p.get("code")
             val = p.get("avg")
+            lvl = p.get("level")
             if c:
-                prov_items.append((c, val))
+                prov_items.append((c, val, str(lvl).strip().lower() if isinstance(lvl, str) else None))
 
         # Ordenar por carga decreciente (None al final)
         prov_items.sort(key=lambda x: (x[1] is None, -(x[1] or 0.0)))
         trozos_prov: list[str] = []
-        for c, val in prov_items:
+        for c, val, lvl in prov_items:
             nom = PROVINCIAS.get(c, c)
-            if val is None:
+            if val is None or lvl == "none":
                 trozos_prov.append(f"⚪ {nom} sin datos")
-            elif val <= 20.0:
+            elif lvl == "green" or (lvl is None and val <= corte_bajo):
                 trozos_prov.append(f"🟢 {nom} {formatear_decimal(val)} %")
-            elif val < 40.0:
+            elif lvl == "orange" or (lvl is None and val < corte_alto):
                 trozos_prov.append(f"🟠 {nom} {formatear_decimal(val)} %")
             else:
                 trozos_prov.append(f"🔴 {nom} {formatear_decimal(val)} %")
@@ -335,10 +345,8 @@ class GestorComandos:
                 if powered:
                     txt_lvl = ""
                     if nivel_raw is not None:
-                        try:
+                        with contextlib.suppress(ValueError, TypeError):
                             txt_lvl = f" ({int(round(float(nivel_raw)))} %)"
-                        except (ValueError, TypeError):
-                            pass
                     lineas.append(f"• 🔌 {nom} · Alimentado{txt_lvl} · {relativo}")
                 elif nivel_raw is not None:
                     try:
@@ -354,10 +362,8 @@ class GestorComandos:
 
                     txt_v = ""
                     if voltaje_raw is not None:
-                        try:
+                        with contextlib.suppress(ValueError, TypeError):
                             txt_v = f" ({formatear_decimal(float(voltaje_raw))} V)"
-                        except (ValueError, TypeError):
-                            pass
 
                     lineas.append(f"• {icono} {nom} · {nivel} %{txt_v} · {relativo}")
                 else:

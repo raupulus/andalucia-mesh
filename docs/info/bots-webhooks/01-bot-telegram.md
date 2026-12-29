@@ -165,4 +165,4 @@ Descripción (`setMyDescription`): `Avisos de los problemas de la malla de ${PRO
 9. **Privacidad.** Dado el bot administrador de un canal, cuando se publican 10 mensajes normales, entonces no se escribe nada en la base ni en el registro (salvo, en `DEBUG`, "actualización descartada" sin contenido).
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-12
+> Creado: 2026-10-07 · Última revisión: 2026-12-29

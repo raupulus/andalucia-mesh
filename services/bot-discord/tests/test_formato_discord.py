@@ -53,7 +53,7 @@ def test_formato_apertura_embed() -> None:
     aviso = formatear_aviso_neutro(
         datos_transicion=transicion,
         catalogo=catalogo,
-        dominio_proyecto="mesh.desdechipiona.es",
+        dominio_proyecto="mesh.example.org",
     )
 
     adaptador = AdaptadorFormatoDiscord(project_name="Andalucía Mesh")
@@ -64,7 +64,7 @@ def test_formato_apertura_embed() -> None:
     embed = contenido["embeds"][0]
 
     assert embed["title"] == "🔴 ALTO · Infraestructura · reboot-loop"
-    assert embed["url"] == "https://mesh.desdechipiona.es/alertas/01JABCDXYZ7Q8R9S0T1V2W3X4Y"
+    assert embed["url"] == "https://mesh.example.org/alertas/01JABCDXYZ7Q8R9S0T1V2W3X4Y"
     assert embed["color"] == 0xFFB4AE  # critico
     assert "`!a1b2c3d4`" in embed["description"]
     assert "Repetidor Sierra Cádiz" in embed["description"]
@@ -102,7 +102,7 @@ def test_formato_resolucion_embed() -> None:
     aviso = formatear_aviso_neutro(
         datos_transicion=transicion,
         catalogo=catalogo,
-        dominio_proyecto="mesh.desdechipiona.es",
+        dominio_proyecto="mesh.example.org",
     )
 
     adaptador = AdaptadorFormatoDiscord(project_name="Andalucía Mesh")

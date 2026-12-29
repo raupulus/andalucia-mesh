@@ -191,4 +191,4 @@ Hilo: `reference = MessageReference(message_id=<mensaje_id del hilo>, channel_id
 En despliegues donde la integración con Discord no se utilice de forma inmediata, el servicio se mantiene inactivo mediante el marcador `/srv/bot-discord/disabled` (o `.disabled`). El script de despliegue `infrastructure/deploy.sh` omite su construcción y arranque garantizando su detención con `docker compose down`, y en el portal permanece con `BOT_DISCORD_ENABLED=false` en `config/servicios.php`.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-12
+> Creado: 2026-10-07 · Última revisión: 2026-12-29

@@ -132,13 +132,13 @@ Objeto `alerta` (claves en español):
 
 ### 4.2 API del portal (comandos de los bots)
 
-Base: `PORTAL_API_URL` = `https://mesh.example.org/api/v1`. Solo `GET`, sin autenticación, JSON con claves en inglés, 60 peticiones/min por IP. Las respuestas pueden llevar `stale: true` (el portal sirve su última copia porque la fuente no responde).
+Base: `PORTAL_API_URL` = `http://portal:8080/api/v1` (por defecto en red interna Docker `mesh` para evitar horquilla NAT y límites de proxy externo; admite también `https://mesh.example.org/api/v1`). Solo `GET`, sin autenticación, JSON con claves en inglés, 60 peticiones/min por IP. Las respuestas pueden llevar `stale: true` (el portal sirve su última copia porque la fuente no responde).
 
 | Endpoint | Lo usan | Campos que lee el bot |
 |---|---|---|
-| `GET /stats/summary` | `/status` | `generated_at`, `nodes_active_24h`, `nodes_active_7d`, `routers_active_24h`, `gateways_publishing`, `channel_utilization.andalucia_avg`, `channel_utilization.provinces[].code` y `.avg`, `alerts_open.by_risk`, `alerts_open.by_type`, `stale` |
+| `GET /stats/summary` | `/status` | `generated_at`, `nodes_active_24h`, `nodes_active_7d`, `routers_active_24h`, `gateways_publishing`, `channel_utilization.andalucia_avg`, `channel_utilization.thresholds` (`chutil_low_pct`, `chutil_high_pct`), `channel_utilization.provinces[].code`, `.avg` y `.level`, `alerts_open.by_risk`, `alerts_open.by_type`, `stale` |
 | `GET /routers?province=` | `/battery`, `/routers` | `generated_at`, `thresholds` (`battery_critical_pct`, `battery_warning_pct`), `items[]`: `id`, `short`/`short_name`, `long`/`long_name`, `role`, `province`, `battery.*` o claves planas (`battery_level`, `voltage`, `powered`, `battery_at`), `chutil`/`channel_utilization`, `tx`/`air_util_tx`, `last_seen`; `stale` |
-| `GET /alerts/catalog` | Validación de `/levels` y `/types`, nombres visibles de riesgos, tipos y reglas | `risks[].id`, `risks[].name` (en orden de menor a mayor), `types[].id`, `types[].name`, `rules[].id`, `rules[].name` |
+| `GET /alerts/catalog` | Validación de `/levels` y `/types`, nombres visibles de riesgos, tipos y reglas | `risks[].id`, `risks[].name` (en orden de menor a mayor), `types[].id`, `types[].name`, `items[].rule_id` y `.name` (compatible también con `rules[].id`) |
 
 Ejemplos (datos inventados):
 
@@ -743,10 +743,10 @@ Actualizar: cambiar la etiqueta de la imagen en `compose.yaml` y repetir el paso
 5. **Filtros `NULL` = defecto vigente;** se admite `todos` en `/levels` y `/types`.
 6. **`/battery` y `/routers` admiten `[provincia]` opcional** (parámetro `province` que ya tiene la API) para no superar los límites de longitud de los mensajes.
 7. **Marca de retraso** si la transición tenía más de 5 min al procesarse (recuperaciones tras una caída).
-8. **Iconos de batería** con los cortes dinámicos de `battery-low` de infraestructura expuestos por `/api/v1/routers` (`thresholds.battery_critical_pct` = 40 % y `battery_warning_pct` = 60 %); iconos de carga con los del mapa (`<= 20 %` verde, `< 40 %` naranja, `>= 40 %` rojo).
+8. **Iconos de batería y de carga de canal** sincronizados con los cortes dinámicos del portal: `/api/v1/routers` expone `thresholds.battery_critical_pct` y `battery_warning_pct` (por defecto 40 % y 60 %); `/api/v1/stats/summary` expone `provinces[].level` y `channel_utilization.thresholds` (`chutil_low_pct` = 20 % y `chutil_high_pct` = 40 %).
 9. **Instancia única** por bloqueo consultivo de PostgreSQL.
 10. **aiogram** para Telegram: las tres aplicaciones usan aiohttp por debajo (mismo cliente HTTP y mismo servidor de salud).
-11. **Campos esperados del catálogo** (`risks[]`, `types[]`, `rules[]` con `id` y `name`, riesgos de menor a mayor), con catálogo mínimo de reserva si el portal no responde.
+11. **Campos esperados del catálogo** (`risks[]`, `types[]` e `items[]` con `rule_id`/`name`, o alias `rules[]` con `id`/`name`, riesgos de menor a mayor), con catálogo mínimo de reserva si el portal no responde y recarga asíncrona automática con enfriamiento de 60 s ante cualquier identificador no registrado.
 12. **Sin nombres de grupos, canales ni usuarios en la base,** para que coincida con lo que promete la página de privacidad de los bots.
 13. **Retención 1 año** para envíos y entregas; destinos inactivos se borran al año de su baja.
 

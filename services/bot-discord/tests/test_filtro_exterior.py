@@ -1,7 +1,6 @@
 """Pruebas unitarias para la detección y filtrado de nodos exteriores (fuera de Andalucía)."""
 
-from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 

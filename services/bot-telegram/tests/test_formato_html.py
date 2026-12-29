@@ -45,7 +45,7 @@ def test_formato_apertura_html() -> None:
     aviso = formatear_aviso_neutro(
         datos_transicion=transicion,
         catalogo=catalogo,
-        dominio_proyecto="mesh.desdechipiona.es",
+        dominio_proyecto="mesh.example.org",
     )
 
     contenido = AdaptadorFormatoTelegram.serializar_contenido(aviso)
@@ -55,7 +55,7 @@ def test_formato_apertura_html() -> None:
     assert "<code>!a1b2c3d4</code>" in texto
     assert "Cádiz" in texto
     assert "&lt;test&gt;" in texto  # Escapado HTML
-    assert "https://mesh.desdechipiona.es/alertas/01JABCDXYZ7Q8R9S0T1V2W3X4Y" in texto
+    assert "https://mesh.example.org/alertas/01JABCDXYZ7Q8R9S0T1V2W3X4Y" in texto
     assert contenido["parse_mode"] == "HTML"
     assert contenido["disable_notification"] is False
     assert contenido["link_preview_options"]["is_disabled"] is True
@@ -91,7 +91,7 @@ def test_formato_resolucion_silenciosa() -> None:
     aviso = formatear_aviso_neutro(
         datos_transicion=transicion,
         catalogo=catalogo,
-        dominio_proyecto="mesh.desdechipiona.es",
+        dominio_proyecto="mesh.example.org",
     )
 
     contenido = AdaptadorFormatoTelegram.serializar_contenido(aviso)
