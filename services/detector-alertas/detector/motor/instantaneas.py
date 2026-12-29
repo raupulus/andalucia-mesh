@@ -265,11 +265,11 @@ class GestorInstantaneas:
 
     @classmethod
     async def restaurar_desde_db(cls, conn: asyncpg.Connection) -> EstadoMotor | None:
-        """Restaura la última instantánea válida desde la base de datos."""
+        """Restaura la última instantánea válida desde la base de datos (compatible con v1 y v2)."""
         row = await conn.fetchrow(
             """
             SELECT datos FROM estado_snapshot
-            WHERE formato = $1
+            WHERE formato IN (1, $1)
             ORDER BY id DESC LIMIT 1
             """,
             FORMATO_SNAPSHOT,

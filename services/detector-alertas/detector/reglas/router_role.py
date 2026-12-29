@@ -89,6 +89,11 @@ class ReglaRouterRole:
 
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
         """Determina si la alerta sigue activa o si el nodo se ha coordinado o cambiado de rol."""
+        coordinados = self._obtener_coordinados(ctx)
+        abierta_id_norm = f"!{abierta.nodo.strip().lstrip('!').lower()}"
+        if abierta_id_norm in coordinados:
+            return False
+
         nodo = ctx.estado.nodes.get(abierta.nodo)
         if nodo is None:
             return True
@@ -100,6 +105,4 @@ class ReglaRouterRole:
         if not nodo.dentro_andalucia or nodo.province == "FUERA":
             return False
 
-        coordinados = self._obtener_coordinados(ctx)
-        nodo_id_norm = f"!{nodo.node_id.strip().lstrip('!').lower()}"
-        return nodo_id_norm not in coordinados
+        return abierta_id_norm not in coordinados

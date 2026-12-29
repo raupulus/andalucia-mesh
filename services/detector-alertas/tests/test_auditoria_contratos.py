@@ -245,3 +245,62 @@ async def test_persistencia_reconecta_aunque_pool_inicial_sea_none() -> None:
     await persistencia.guardar_transicion(trans[0])
 
     persistencia.verificar_conexion.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_restaurar_desde_db_admite_formato_v1_y_router_role_resuelve_sin_nodo_en_ram() -> None:
+    """Verifica que restaurar_desde_db consulte formatos (1, 2) y router-role cierre alertas al coordinarse."""
+    import gzip
+    import json
+
+    estado_v1 = {
+        "formato": 1,
+        "started_at": "2026-12-29T10:00:00+00:00",
+        "nodes": {
+            "!30618df9": {
+                "last_seen": "2026-12-29T11:00:00+00:00",
+                "first_seen": "2026-10-10T10:00:00+00:00",
+                "role": "ROUTER",
+                "province": "ES-CA",
+                "short": "CA01",
+            }
+        },
+        "gateways": {},
+        "known_ids_90d": {},
+    }
+    blob_v1 = gzip.compress(json.dumps(estado_v1).encode("utf-8"))
+
+    conn_mock = AsyncMock()
+    conn_mock.fetchrow = AsyncMock(return_value={"datos": blob_v1})
+
+    restaurado = await GestorInstantaneas.restaurar_desde_db(conn_mock)
+    assert restaurado is not None
+    assert "!30618df9" in restaurado.nodes
+    sql_usado = str(conn_mock.fetchrow.await_args.args[0])
+    assert "IN (1, $1)" in sql_usado
+
+    # Incluso si un router coordinado aún no figura en estado.nodes, sigue_activa debe devolver False
+    motor = MotorAlertas(settings=Settings())
+    motor.inicializar()
+    t0 = datetime(2026, 12, 29, 12, 0, 0, tzinfo=UTC)
+    pkt_rtr = PaqueteDecodificado.model_validate(
+        {
+            "v": 1,
+            "packet_id": 501,
+            "from": "!7698895a",
+            "from_node": {"short": "AL01", "role": "ROUTER", "province": "ES-AL"},
+            "to": "^all",
+            "portnum": "nodeinfo",
+            "rx_first": "2026-12-29T12:00:00Z",
+            "payload": {},
+        }
+    )
+    motor.umbrales.actualizar_desde_dict({"version": 1, "umbrales": {}, "routers_coordinados": []})
+    abiertas = motor.procesar_paquete(pkt_rtr, ahora=t0)
+    assert len(abiertas) == 1 and abiertas[0].transicion == "abierta"
+
+    # Simular que el nodo no está en estado.nodes al recibir la lista de coordinados
+    motor.estado.nodes.clear()
+    motor.umbrales.actualizar_desde_dict({"version": 2, "umbrales": {}, "routers_coordinados": ["!7698895a"]})
+    cierres = motor.reevaluar_alertas_abiertas(ahora=t0 + timedelta(seconds=10))
+    assert any(t.transicion == "resuelta" and t.alerta.regla == "router-role" for t in cierres)
