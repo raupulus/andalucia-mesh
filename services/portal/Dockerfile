@@ -65,15 +65,16 @@ RUN composer dump-autoload --optimize --no-dev
 # Publicar assets de Filament (CSS, JS, fuentes) para que siempre existan en la imagen
 RUN php artisan filament:assets
 
-# Estructura de directorios storage y permisos
+# Estructura de directorios storage, caché compartida del mapa y permisos
 USER root
 RUN mkdir -p storage/framework/cache/data \
              storage/framework/sessions \
              storage/framework/views \
              storage/logs \
              bootstrap/cache \
-    && chown -R www-data:www-data storage bootstrap/cache \
-    && chmod -R 775 storage bootstrap/cache
+             public/cache/mapa \
+    && chown -R www-data:www-data storage bootstrap/cache public/cache \
+    && chmod -R 775 storage bootstrap/cache public/cache
 
 USER www-data
 
