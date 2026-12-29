@@ -55,13 +55,13 @@ class AlertThresholdTest extends TestCase
     }
 
     /**
-     * Verifica que el seeder inserta la totalidad de los 45 parámetros de la matriz calibrada.
+     * Verifica que el seeder inserta la totalidad de los 164 parámetros de la matriz calibrada (roles + reglas globales).
      */
     public function test_seeder_matriz_calibrada_completa(): void
     {
         $this->seed(AlertThresholdSeeder::class);
 
-        $this->assertDatabaseCount('alert_thresholds', 45);
+        $this->assertDatabaseCount('alert_thresholds', 164);
 
         // Comprobar parámetros del grupo router
         $this->assertDatabaseHas('alert_thresholds', [
@@ -73,6 +73,11 @@ class AlertThresholdTest extends TestCase
             'role_group' => 'router',
             'parameter' => 'battery_warning_pct',
             'value_numeric' => 60.0,
+        ]);
+        $this->assertDatabaseHas('alert_thresholds', [
+            'role_group' => 'router',
+            'parameter' => 'reboots_weekly_warning',
+            'value_numeric' => 5.0,
         ]);
 
         // Comprobar parámetros del grupo client
@@ -86,6 +91,15 @@ class AlertThresholdTest extends TestCase
             'parameter' => 'battery_warning_pct',
             'value_numeric' => 35.0,
         ]);
+
+        // Comprobar parámetros globales de reglas operativas
+        $this->assertDatabaseHas('alert_thresholds', [
+            'role_group' => 'global',
+            'parameter' => 'config_intervals_enabled',
+            'value_numeric' => 1.0,
+        ]);
+        $this->assertSame(20.0, $this->service->getGlobal('chutil_low_pct'));
+        $this->assertSame(4.0, $this->service->getGlobal('airtime_low_pct'));
     }
 
     /**

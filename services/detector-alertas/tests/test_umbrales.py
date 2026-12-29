@@ -598,3 +598,121 @@ def test_regla_router_role_sincronizacion_dinamica_routers_conocidos() -> None:
     assert regla.sigue_activa(ctx, abierta) is False
 
 
+def test_regla_config_intervals_cadencia_sostenida_y_resolucion() -> None:
+    """Verifica que config-intervals detecta cadencias broadcast inferiores al mínimo del rol y se resuelve al normalizarse."""
+    settings = Settings()
+    motor = MotorAlertas(settings=settings)
+    motor.inicializar()
+    t0 = datetime(2026, 10, 1, 10, 0, 0, tzinfo=UTC)
+
+    # 1. Cliente estándar emitiendo telemetría broadcast (^all) cada 15 min (900s < mínimo 3600s)
+    transiciones_totales = []
+    for i in range(5):
+        ti = t0 + timedelta(minutes=15 * i)
+        pkt = PaqueteDecodificado(
+            packet_id=3000 + i,
+            from_node_id="!cli_fast",
+            from_node=FromNodeInfo(short="FAST", role="CLIENT", province="ES-SE"),
+            to="^all",
+            portnum="telemetry",
+            rx_first=ti,
+            hop_start=3,
+            payload={"device_metrics": {"battery_level": 80, "voltage": 4.05}},
+        )
+        transiciones_totales.extend(motor.procesar_paquete(pkt, ahora=ti))
+
+    abiertas_ci = [t for t in transiciones_totales if t.alerta.regla == "config-intervals" and t.transicion == "abierta"]
+    assert len(abiertas_ci) == 1
+    assert abiertas_ci[0].alerta.riesgo == "bajo"
+    assert abiertas_ci[0].alerta.tipo == "clientes"
+    assert abiertas_ci[0].alerta.datos["mediana_s"] == 900.0
+    assert abiertas_ci[0].alerta.datos["minimo_s"] == 3600
+
+    # 2. Paquetes unicast NO disparan config-intervals
+    for i in range(6):
+        ti = t0 + timedelta(minutes=10 * i)
+        pkt_uni = PaqueteDecodificado(
+            packet_id=4000 + i,
+            from_node_id="!cli_unicast",
+            from_node=FromNodeInfo(short="UNIC", role="CLIENT", province="ES-SE"),
+            to="!deadbeef",
+            portnum="telemetry",
+            rx_first=ti,
+            hop_start=3,
+            payload={"device_metrics": {"battery_level": 80, "voltage": 4.05}},
+        )
+        res_uni = motor.procesar_paquete(pkt_uni, ahora=ti)
+        assert not any(t.alerta.regla == "config-intervals" for t in res_uni)
+
+    # 3. Al corregir el intervalo a 2 horas (7200s >= 3600s), la alerta abierta se resuelve
+    t_ultimo = t0 + timedelta(minutes=60)
+    t_normalizado = t_ultimo + timedelta(hours=2)
+    pkt_ok = PaqueteDecodificado(
+        packet_id=3099,
+        from_node_id="!cli_fast",
+        from_node=FromNodeInfo(short="FAST", role="CLIENT", province="ES-SE"),
+        to="^all",
+        portnum="telemetry",
+        rx_first=t_normalizado,
+        hop_start=3,
+        payload={"device_metrics": {"battery_level": 82, "voltage": 4.08}},
+    )
+    trans_res = motor.procesar_paquete(pkt_ok, ahora=t_normalizado)
+    assert any(t.alerta.regla == "config-intervals" and t.transicion == "resuelta" for t in trans_res)
+
+
+def test_motor_umbrales_globales_e_interruptores_de_reglas() -> None:
+    """Verifica que los parámetros globales y los interruptores *_enabled actúan en caliente en el motor."""
+    settings = Settings()
+    motor = MotorAlertas(settings=settings)
+    motor.inicializar()
+    t0 = datetime(2026, 10, 1, 12, 0, 0, tzinfo=UTC)
+
+    # 1. Elevar chutil_low_pct global de 20% a 28% -> 24% ya no dispara chutil-high
+    motor.umbrales.actualizar_desde_dict({
+        "version": 1728700001,
+        "umbrales": {
+            "global": {
+                "chutil_low_pct": 28.0,
+            },
+        },
+    })
+    pkt_ch = PaqueteDecodificado(
+        packet_id=5001,
+        from_node_id="!cli_ch",
+        from_node=FromNodeInfo(short="CH24", role="CLIENT", province="ES-MA"),
+        portnum="telemetry",
+        rx_first=t0,
+        hop_start=3,
+        payload={"device_metrics": {"channel_utilization": 24.5}},
+    )
+    assert len(motor.procesar_paquete(pkt_ch, ahora=t0)) == 0
+
+    # 2. Abrir una alerta hops-high y después desactivar hops_high_enabled = 0 -> cierra con regla_desactivada
+    pkt_hops = PaqueteDecodificado(
+        packet_id=5002,
+        from_node_id="!cli_hops",
+        from_node=FromNodeInfo(short="HOPS", role="CLIENT", province="ES-MA"),
+        portnum="telemetry",
+        rx_first=t0,
+        hop_start=7,
+    )
+    trans_open = motor.procesar_paquete(pkt_hops, ahora=t0)
+    assert any(t.alerta.regla == "hops-high" and t.transicion == "abierta" for t in trans_open)
+
+    motor.umbrales.actualizar_desde_dict({
+        "version": 1728700002,
+        "umbrales": {
+            "global": {
+                "hops_high_enabled": 0,
+            },
+        },
+    })
+    trans_close = motor.resolver_reglas_deshabilitadas(t0 + timedelta(seconds=10))
+    assert len(trans_close) == 1
+    assert trans_close[0].transicion == "resuelta"
+    assert trans_close[0].alerta.regla == "hops-high"
+    assert trans_close[0].alerta.datos.get("cierre") == "regla_desactivada"
+
+
+

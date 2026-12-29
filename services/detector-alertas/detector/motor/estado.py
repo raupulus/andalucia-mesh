@@ -92,6 +92,9 @@ class EstadoNodo:
     # Emisiones a ^all (timestamp, portnum)
     all_emissions: deque[tuple[datetime, str]] = field(default_factory=lambda: deque(maxlen=20))
 
+    # Marcas temporales de broadcasts (^all) por variante de telemetría/posición/nodeinfo para config-intervals
+    broadcast_variant_timestamps: dict[str, deque[datetime]] = field(default_factory=dict)
+
     # Ocupación de canal reportada
     last_channel_utilization: float | None = None
     last_chutil_at: datetime | None = None
@@ -181,6 +184,12 @@ class EstadoNodo:
             )
             if es_sondeo:
                 self.broadcast_polls_1h.append((ahora, pkt.portnum))
+            else:
+                variante_bc = self._resolver_variante_broadcast(pkt.portnum, payload)
+                if variante_bc is not None:
+                    dq_bc = self.broadcast_variant_timestamps.setdefault(variante_bc, deque(maxlen=25))
+                    if not dq_bc or (ahora - dq_bc[-1]).total_seconds() > 0:
+                        dq_bc.append(ahora)
 
         # Registro por tipo de aplicación (portnum)
         if pkt.portnum == "text":
@@ -237,6 +246,20 @@ class EstadoNodo:
         if chutil is not None:
             self.last_channel_utilization = float(chutil)
             self.last_chutil_at = ahora
+
+    @staticmethod
+    def _resolver_variante_broadcast(portnum: str, payload: dict[str, object]) -> str | None:
+        """Determina la categoría de difusión periódica (^all) para supervisión de intervalos."""
+        if portnum == "nodeinfo":
+            return "nodeinfo"
+        if portnum == "position":
+            return "position"
+        if portnum == "telemetry":
+            if "environment_metrics" in payload or "power_metrics" in payload or "air_quality_metrics" in payload:
+                return "environment_metrics"
+            if "device_metrics" in payload or "local_stats" in payload:
+                return "device_metrics"
+        return None
 
     def _procesar_uptime(self, uptime: int, ahora: datetime) -> None:
         """Detecta reinicios mediante caídas de uptime_seconds o arranques menores a 180s."""

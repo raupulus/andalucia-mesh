@@ -45,8 +45,13 @@ class ReglaSunsetBattery:
         except Exception:
             hora_local = ctx.ahora.hour
 
-        # Se evalúa en la ventana de las 20:00 h (20:00 - 20:59)
-        if hora_local != self.config.hora_evaluacion:
+        hora_objetivo = (
+            ctx.umbrales.config.global_rules.sunset_battery_hour
+            if ctx.umbrales is not None
+            else self.config.hora_evaluacion
+        )
+        # Se evalúa en la ventana de la hora configurada (por defecto 20:00 - 20:59)
+        if hora_local != hora_objetivo:
             return []
 
         gestor = ctx.umbrales or GestorUmbrales()

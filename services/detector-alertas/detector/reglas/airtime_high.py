@@ -36,11 +36,25 @@ class ReglaAirtimeHigh:
         """Inicializa la regla con su configuración."""
         self.config = config or ConfigAirtimeHigh()
 
+    def _cfg(self, ctx: Contexto) -> ConfigAirtimeHigh:
+        """Resuelve los umbrales dinámicos desde GestorUmbrales o la configuración local."""
+        if ctx.umbrales is None:
+            return self.config
+        g = ctx.umbrales.config.global_rules
+        return ConfigAirtimeHigh(
+            activa=self.config.activa,
+            bajo=g.airtime_low_pct,
+            medio=g.airtime_med_pct,
+            alto=g.airtime_high_pct,
+            resolver=g.airtime_resolve_pct,
+        )
+
     def comprobar(self, ctx: Contexto) -> list[Alerta]:
         """Evalúa si la métrica air_util_tx del nodo supera los umbrales configurados."""
         if ctx.nodo is None or not isinstance(ctx.evento, PaqueteDecodificado):
             return []
 
+        cfg = self._cfg(ctx)
         payload = ctx.evento.payload or {}
         dm = payload.get("device_metrics") or {}
         ls = payload.get("local_stats") or {}
@@ -57,15 +71,15 @@ class ReglaAirtimeHigh:
         riesgo: str | None = None
         umbral_aplicado: float = 0.0
 
-        if air_val > self.config.alto:
+        if air_val > cfg.alto:
             riesgo = "alto"
-            umbral_aplicado = self.config.alto
-        elif air_val > self.config.medio:
+            umbral_aplicado = cfg.alto
+        elif air_val > cfg.medio:
             riesgo = "medio"
-            umbral_aplicado = self.config.medio
-        elif air_val > self.config.bajo:
+            umbral_aplicado = cfg.medio
+        elif air_val > cfg.bajo:
             riesgo = "bajo"
-            umbral_aplicado = self.config.bajo
+            umbral_aplicado = cfg.bajo
         else:
             return []
 
@@ -97,7 +111,7 @@ class ReglaAirtimeHigh:
             air_val_raw = dm.get("air_util_tx") if dm.get("air_util_tx") is not None else ls.get("air_util_tx")
             if air_val_raw is not None:
                 try:
-                    if float(air_val_raw) <= self.config.resolver:
+                    if float(air_val_raw) <= self._cfg(ctx).resolver:
                         return False
                 except (ValueError, TypeError):
                     pass

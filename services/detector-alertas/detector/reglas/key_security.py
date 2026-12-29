@@ -64,11 +64,23 @@ class ReglaKeySecurity:
         """Inicializa la regla con su configuración."""
         self.config = config or ConfigKeySecurity()
 
+    def _cfg(self, ctx: Contexto) -> ConfigKeySecurity:
+        """Resuelve los umbrales dinámicos desde GestorUmbrales o la configuración local."""
+        if ctx.umbrales is None:
+            return self.config
+        g = ctx.umbrales.config.global_rules
+        return ConfigKeySecurity(
+            activa=self.config.activa,
+            min_bytes_unicos=g.key_security_min_unique_bytes,
+            resolver_h=g.key_security_resolve_h,
+        )
+
     def comprobar(self, ctx: Contexto) -> list[Alerta]:
         """Evalúa si el paquete contiene una clave pública débil o un cambio de clave."""
         if ctx.nodo is None or not isinstance(ctx.evento, PaqueteDecodificado):
             return []
 
+        cfg = self._cfg(ctx)
         payload = ctx.evento.payload or {}
         raw_key_str = payload.get("public_key")
         if not raw_key_str or not isinstance(raw_key_str, str):
@@ -78,7 +90,7 @@ class ReglaKeySecurity:
         if raw_bytes is None:
             return []
 
-        motivo_debil = motivo_clave_debil(raw_bytes, self.config.min_bytes_unicos)
+        motivo_debil = motivo_clave_debil(raw_bytes, cfg.min_bytes_unicos)
         cambio_en_motor = (
             ctx.nodo.last_key_change_at is not None
             and ctx.nodo.last_key_change_at == ctx.ahora
@@ -134,14 +146,15 @@ class ReglaKeySecurity:
         if nodo is None or nodo.public_key is None:
             return False
 
+        cfg = self._cfg(ctx)
         raw = decodificar_clave(nodo.public_key)
         if (
             raw is not None
-            and motivo_clave_debil(raw, self.config.min_bytes_unicos) is None
+            and motivo_clave_debil(raw, cfg.min_bytes_unicos) is None
             and abierta.datos.get("tipo_anomalia") == "clave_debil"
         ):
             # Si era por clave débil y ahora tiene una clave válida, se resuelve
             return False
 
         # Si han pasado resolver_h horas sin reincidencia del cambio, se resuelve
-        return (ctx.ahora - abierta.actualizada_en).total_seconds() <= (self.config.resolver_h * 3600)
+        return (ctx.ahora - abierta.actualizada_en).total_seconds() <= (cfg.resolver_h * 3600)

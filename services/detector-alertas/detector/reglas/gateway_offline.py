@@ -39,8 +39,23 @@ class ReglaGatewayOffline:
         """Inicializa la regla."""
         self.config = config or ConfigGatewayOffline()
 
+    def _cfg(self, ctx: Contexto) -> ConfigGatewayOffline:
+        """Resuelve los umbrales dinámicos desde GestorUmbrales o la configuración local."""
+        if ctx.umbrales is None:
+            return self.config
+        g = ctx.umbrales.config.global_rules
+        return ConfigGatewayOffline(
+            activa=self.config.activa,
+            medio=ConfigMedioGatewayOffline(
+                minimo_min=g.gateway_offline_med_min,
+                factor_intervalo=g.gateway_offline_factor,
+            ),
+            alto_min=g.gateway_offline_high_min,
+        )
+
     def comprobar(self, ctx: Contexto) -> list[Alerta]:
         """Evalúa todos los gateways conocidos y genera alertas si superan el tiempo de silencio."""
+        cfg = self._cfg(ctx)
         alertas: list[Alerta] = []
         dias_seguimiento = getattr(ctx.general, "seguimiento_dias", 7)
         if not isinstance(dias_seguimiento, (int, float)):
@@ -59,18 +74,18 @@ class ReglaGatewayOffline:
             intervalo_s = ctx.bases.intervalo_tipico_gateway(gw, ctx.ahora)
             if intervalo_s is not None:
                 umbral_medio_min = max(
-                    self.config.medio.minimo_min,
-                    (self.config.medio.factor_intervalo * intervalo_s) / 60.0,
+                    cfg.medio.minimo_min,
+                    (cfg.medio.factor_intervalo * intervalo_s) / 60.0,
                 )
             else:
-                umbral_medio_min = self.config.medio.minimo_min
+                umbral_medio_min = cfg.medio.minimo_min
 
             riesgo: str | None = None
             umbral_aplicado: float = 0.0
 
-            if silencio_min >= self.config.alto_min:
+            if silencio_min >= cfg.alto_min:
                 riesgo = "alto"
-                umbral_aplicado = self.config.alto_min
+                umbral_aplicado = cfg.alto_min
             elif silencio_min >= umbral_medio_min:
                 riesgo = "medio"
                 umbral_aplicado = umbral_medio_min

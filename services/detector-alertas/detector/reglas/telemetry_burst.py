@@ -35,13 +35,28 @@ class ReglaTelemetryBurst:
         """Inicializa la regla."""
         self.config = config or ConfigTelemetryBurst()
 
+    def _cfg(self, ctx: Contexto) -> ConfigTelemetryBurst:
+        """Resuelve los umbrales dinámicos desde GestorUmbrales o la configuración local."""
+        if ctx.umbrales is None:
+            return self.config
+        g = ctx.umbrales.config.global_rules
+        return ConfigTelemetryBurst(
+            activa=self.config.activa,
+            ventana_1m_s=self.config.ventana_1m_s,
+            umbral_1m_bajo=g.telemetry_burst_1m_low,
+            ventana_1h_s=self.config.ventana_1h_s,
+            umbral_1h_alto=g.telemetry_burst_1h_high,
+            resolver_min=g.telemetry_burst_resolve_min,
+        )
+
     def comprobar(self, ctx: Contexto) -> list[Alerta]:
         """Evalúa si el nodo emisor emite telemetría a una cadencia perjudicial para la malla."""
         if ctx.nodo is None:
             return []
 
-        limite_1m = ctx.ahora - timedelta(seconds=self.config.ventana_1m_s)
-        limite_1h = ctx.ahora - timedelta(seconds=self.config.ventana_1h_s)
+        cfg = self._cfg(ctx)
+        limite_1m = ctx.ahora - timedelta(seconds=cfg.ventana_1m_s)
+        limite_1h = ctx.ahora - timedelta(seconds=cfg.ventana_1h_s)
 
         emisiones_1m = [(t, v) for t, v in ctx.nodo.telemetry_emissions_1h if t >= limite_1m]
         emisiones_1h = [(t, v) for t, v in ctx.nodo.telemetry_emissions_1h if t >= limite_1h]
@@ -50,9 +65,9 @@ class ReglaTelemetryBurst:
         cuenta_1h = len(emisiones_1h)
 
         riesgo: str | None = None
-        if cuenta_1h > self.config.umbral_1h_alto:
+        if cuenta_1h > cfg.umbral_1h_alto:
             riesgo = "alto"
-        elif cuenta_1m >= self.config.umbral_1m_bajo:
+        elif cuenta_1m >= cfg.umbral_1m_bajo:
             riesgo = "bajo"
 
         if riesgo is not None:
@@ -63,7 +78,7 @@ class ReglaTelemetryBurst:
 
             nombre_corto = ctx.nodo.short or ctx.nodo.node_id
             if riesgo == "alto":
-                msg = f"{nombre_corto} supera 50 emisiones de telemetría por hora ({cuenta_1h}/h)"
+                msg = f"{nombre_corto} supera {cfg.umbral_1h_alto} emisiones de telemetría por hora ({cuenta_1h}/h)"
             else:
                 msg = f"{nombre_corto} emite telemetría repetida ({cuenta_1m} en 1 min, {tipo_emision})"
 
@@ -91,6 +106,6 @@ class ReglaTelemetryBurst:
         if nodo is None:
             return True
 
-        limite = ctx.ahora - timedelta(minutes=self.config.resolver_min)
+        limite = ctx.ahora - timedelta(minutes=self._cfg(ctx).resolver_min)
         recientes = [t for t, _ in nodo.telemetry_emissions_1h if t >= limite]
         return len(recientes) > 2

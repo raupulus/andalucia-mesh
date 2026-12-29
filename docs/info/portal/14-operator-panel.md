@@ -125,17 +125,18 @@ Gestión dinámica de integradores de webhooks (base `portal`, tabla local repli
 
 ### Gestión de Umbrales de Alertas (`GestionUmbralesAlertas`)
 
-Página de configuración operativa (`/admin/gestion-umbrales-alertas`, base `portal`, tabla `alert_thresholds`):
-- **Objetivo:** Centralizar la administración y calibración de los umbrales de detección y criterios de salud de nodos en una única interfaz unificada, eliminando valores cableados en código y archivos YAML estáticos.
-- **Taxonomía de 3 grupos de roles independientes:**
+Página de configuración operativa (`/admin/gestion-umbrales-alertas`, base `portal`, tabla `alert_thresholds`, 164 parámetros):
+- **Objetivo:** Centralizar la administración y calibración de los umbrales de detección, interruptores de reglas, ventanas, histéresis y criterios de salud de nodos en una única interfaz unificada, eliminando valores cableados en código y archivos YAML estáticos.
+- **Taxonomía de 3 grupos de roles independientes (`router`, `client`, `client_mute`) + bloque transversal (`global`):**
   - **Troncal (`router`):** Repetidores e infraestructura clave (`ROUTER`, `ROUTER_LATE`, `REPEATER`). Máxima exigencia: saltos estrictos (3 recomendado), silencios breves (aviso 6h, crítico 24h), batería vigilada con control solar al anochecer (60% aviso, 40% crítico).
   - **Clientes fijos / estándar (`client`):** Nodos domésticos y bases fijas (`CLIENT`, `CLIENT_HIDDEN`, `CLIENT_BASE`). Exigencia moderada: mayor tolerancia a descansos nocturnos, intervalos recomendados de NodeInfo de 72h y telemetría de 2–4h.
   - **Personales / Mudos (`client_mute`):** Dispositivos de bolsillo, interior o sensores que no enrutan (`CLIENT_MUTE`, `TRACKER`, `LOST_AND_FOUND`, `TAK`, etc.). No disparan alertas de infraestructura ni caídas de red; umbrales de batería orientados al usuario final.
-- **Secciones de parámetros por grupo:**
+  - **Reglas Globales (`global`, organizadas en 3 pestañas — `Canal, Airtime y Motor`, `Anti-Spam y Ráfagas`, `Gateways, Topología y Seguridad`):** Cubren los interruptores de activación en caliente (`*_enabled = 1/0`, con cierre automático `regla_desactivada` de alertas abiertas), ventanas temporales, multiplicadores de línea base e histéresis de resolución de las 23 reglas operativas (`hops-high`, `config-intervals`, `battery-low`, `sunset-battery`, `infra-silent`, `reboot-loop`, `router-role`, `chutil-high`, `airtime-high`, `text-flood`, `telemetry-burst`, `position-flood`, `poll-abuse`, `traceroute-flood`, `private-chaff`, `flood`, `rafaga-masiva`, `gateway-offline`, `gateway-no-traffic`, `router-moving`, `router-cluster`, `asymmetric-link`, `key-security` y `client-base-fw`).
+- **Secciones de parámetros por grupo de rol:**
   1. *Saltos LoRa:* Saltos estándar recomendados, umbral de aviso (riesgo bajo) y umbral crítico (riesgo alto).
-  2. *Intervalos de Emisión:* NodeInfo mínimo y recomendado, Telemetría mínima y recomendada (en segundos).
-  3. *Batería y Energía:* Umbral de aviso (%), umbral crítico (%), umbral de resolución por recarga (%) y carga mínima solar al anochecer (20:00 h peninsulares).
-  4. *Silencios y Reinicios:* Horas de silencio para aviso y crítico (solo router), y número de reinicios en ventanas de 5 min y 10 min.
+  2. *Intervalos de Emisión:* NodeInfo, Telemetría de dispositivo, Telemetría ambiental/energía y Posición GPS (mínimo y recomendado en segundos, consumidos tanto por `config-intervals` como por `/revisa-tu-nodo`).
+  3. *Batería y Energía:* Umbral de aviso (%), umbral crítico (%), umbral de resolución por recarga (%), días con batería baja en 7 días para diagnóstico y carga mínima solar al anochecer (20:00 h peninsulares).
+  4. *Silencios y Reinicios:* Horas de silencio para aviso y crítico (solo router), reinicios en ventanas cortas de 5 min y 10 min (`reboot-loop`), y reinicios acumulados en 7 días (`reboots_weekly_warning`) para `/revisa-tu-nodo`.
 - **Validación cruzada en interfaz:** Validación de campos numéricos positivos y comprobaciones lógicas automáticas (el umbral de aviso no puede ser más estricto que el umbral crítico).
 - **Acción «Restablecer valores de fábrica»:** Acción de cabecera con diálogo modal de confirmación de seguridad para restaurar la matriz completa de calibración inicial de Andalucía Mesh en cualquier momento.
 - **Arquitectura de memoria RAM y propagación en caliente:**
@@ -312,7 +313,7 @@ Gestión y publicación de páginas y artículos divulgativos (base `portal`, ta
 - **UT-06.14.5 — Operadores.** *Aceptación:* desactivar un operador cierra sus sesiones.
 - **UT-06.14.6 — Tareas programadas y purga.** `portal-tareas` ejecuta `php artisan schedule:work` de forma continua: `ComprobarServicios` cada minuto (con auditoría de salud y purga de `estado_servicio_cambio` > 90 días) y `portal:sitemap` cada noche a las 04:00 (regeneración de `sitemap.xml`).
 - **UT-06.14.7 — Gestión de webhooks.** Integración con `WebhooksClient`, réplica local `webhook_destinations`, acciones de ping HMAC y reactivación dinámica.
-- **UT-06.14.8 — Gestión centralizada de umbrales y diagnósticos.** Página `/admin/gestion-umbrales-alertas` con 3 pestañas por grupo de roles (`router`, `client`, `client_mute`), persistencia en `alert_thresholds`, `AlertThresholdService` con caché en RAM permanente (`Cache::rememberForever`), invalidación atómica y notificación Push HTTP hacia `POST http://detector-alertas:8080/internal/recargar-umbrales`.
+- **UT-06.14.8 — Gestión centralizada de umbrales y diagnósticos.** Página `/admin/gestion-umbrales-alertas` con 6 pestañas (`router`, `client`, `client_mute`, `channel`, `antispam`, `topology`), persistencia de los 164 parámetros en `alert_thresholds`, `AlertThresholdService` con caché en RAM permanente (`Cache::rememberForever`), invalidación atómica y notificación Push HTTP hacia `POST http://detector-alertas:8080/internal/recargar-umbrales`.
 
 ## Escenarios de prueba
 

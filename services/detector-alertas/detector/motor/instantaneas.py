@@ -3,6 +3,7 @@
 import gzip
 import json
 import logging
+from collections import deque
 from datetime import datetime
 from typing import Any
 
@@ -40,6 +41,10 @@ class GestorInstantaneas:
                 "intervals": list(n.intervals),
                 "hourly_packets": {str(k): v for k, v in n.hourly_packets.items()},
                 "hop_starts": list(n.hop_starts),
+                "broadcast_variant_timestamps": {
+                    var: [dt.isoformat() for dt in dq]
+                    for var, dq in n.broadcast_variant_timestamps.items()
+                },
                 "last_channel_utilization": n.last_channel_utilization,
                 "last_chutil_at": n.last_chutil_at.isoformat() if n.last_chutil_at else None,
             }
@@ -92,6 +97,10 @@ class GestorInstantaneas:
             nodo.intervals.extend(float(iv) for iv in nd.get("intervals", []))
             nodo.hourly_packets = {int(k): int(v) for k, v in nd.get("hourly_packets", {}).items()}
             nodo.hop_starts.extend(int(h) for h in nd.get("hop_starts", []))
+            for var, ts_list in nd.get("broadcast_variant_timestamps", {}).items():
+                if isinstance(ts_list, list):
+                    dq = nodo.broadcast_variant_timestamps.setdefault(str(var), deque(maxlen=25))
+                    dq.extend(datetime.fromisoformat(ts) for ts in ts_list)
             nodo.last_channel_utilization = nd.get("last_channel_utilization")
             if nd.get("last_chutil_at"):
                 nodo.last_chutil_at = datetime.fromisoformat(nd["last_chutil_at"])

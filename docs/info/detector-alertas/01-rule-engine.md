@@ -82,7 +82,7 @@ Tipo final, en orden: 1) `nodo == "all"` o `afecta_malla` → `infraestructura`;
 
 | Ámbito | Contenido |
 |---|---|
-| Nodo (~3 KB × 2.000) | Registro (`corto`, `largo`, `rol`, `hw`, `es_gateway`, `provincia` del último `from_node`; primera y última vez); último `uptime_seconds` y reinicios de 24 h; serie horaria de batería y voltaje de 72 h y últimas 2 muestras; recuentos deslizantes por tipo (10 min, 1 h, 24 h) y horarios de 168 h; últimos 50 intervalos; últimos `hop_start`; últimas 20 emisiones `^all` por tipo; última posición y desplazamiento de 24 h; huella de `public_key` |
+| Nodo (~3 KB × 2.000) | Registro (`corto`, `largo`, `rol`, `hw`, `es_gateway`, `provincia` del último `from_node`; primera y última vez); último `uptime_seconds` y reinicios de 24 h; serie horaria de batería y voltaje de 72 h y últimas 2 muestras; recuentos deslizantes por tipo (10 min, 1 h, 24 h) y horarios de 168 h; últimos 50 intervalos; últimos `hop_start`; últimas 20 emisiones `^all` por tipo y series por variante broadcast (`nodeinfo`, `device_metrics`, `environment_metrics`, `position`) para `config-intervals`; última posición y desplazamiento de 24 h; huella de `public_key` |
 | Gateway | Última recepción (`receptions[].at`) y últimos 50 intervalos |
 | Ids conocidos | Id → última vez, 90 días (para `new-node-burst`) |
 | Malla | Series de las líneas base (abajo) |

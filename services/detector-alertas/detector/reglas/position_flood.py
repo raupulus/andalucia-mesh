@@ -37,15 +37,32 @@ class ReglaPositionFlood:
         """Inicializa la regla."""
         self.config = config or ConfigPositionFlood()
 
+    def _cfg(self, ctx: Contexto) -> ConfigPositionFlood:
+        """Resuelve los umbrales dinámicos desde GestorUmbrales o la configuración local."""
+        if ctx.umbrales is None:
+            return self.config
+        g = ctx.umbrales.config.global_rules
+        return ConfigPositionFlood(
+            activa=self.config.activa,
+            ventana_5m_min=self.config.ventana_5m_min,
+            umbral_5m_bajo=g.position_flood_5m_low,
+            ventana_10m_min=self.config.ventana_10m_min,
+            umbral_10m_medio=g.position_flood_10m_med,
+            ventana_15m_min=self.config.ventana_15m_min,
+            umbral_15m_alto=g.position_flood_15m_high,
+            resolver_min=g.position_flood_resolve_min,
+        )
+
     def comprobar(self, ctx: Contexto) -> list[Alerta]:
         """Evalúa si el nodo emite posiciones con una cadencia demasiado agresiva."""
         if ctx.nodo is None:
             return []
 
+        cfg = self._cfg(ctx)
         ahora = ctx.ahora
-        limite_15m = ahora - timedelta(minutes=self.config.ventana_15m_min)
-        limite_10m = ahora - timedelta(minutes=self.config.ventana_10m_min)
-        limite_5m = ahora - timedelta(minutes=self.config.ventana_5m_min)
+        limite_15m = ahora - timedelta(minutes=cfg.ventana_15m_min)
+        limite_10m = ahora - timedelta(minutes=cfg.ventana_10m_min)
+        limite_5m = ahora - timedelta(minutes=cfg.ventana_5m_min)
 
         pos_15m = [t for t in ctx.nodo.position_timestamps_1h if t >= limite_15m]
         pos_10m = [t for t in ctx.nodo.position_timestamps_1h if t >= limite_10m]
@@ -56,11 +73,11 @@ class ReglaPositionFlood:
         c5 = len(pos_5m)
 
         riesgo: str | None = None
-        if c15 >= self.config.umbral_15m_alto:
+        if c15 >= cfg.umbral_15m_alto:
             riesgo = "alto"
-        elif c10 >= self.config.umbral_10m_medio:
+        elif c10 >= cfg.umbral_10m_medio:
             riesgo = "medio"
-        elif c5 >= self.config.umbral_5m_bajo:
+        elif c5 >= cfg.umbral_5m_bajo:
             riesgo = "bajo"
 
         if riesgo is not None:
@@ -88,6 +105,6 @@ class ReglaPositionFlood:
         if nodo is None:
             return True
 
-        limite = ctx.ahora - timedelta(minutes=self.config.resolver_min)
+        limite = ctx.ahora - timedelta(minutes=self._cfg(ctx).resolver_min)
         recientes = [t for t in nodo.position_timestamps_1h if t >= limite]
         return len(recientes) > 1

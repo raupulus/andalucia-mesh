@@ -43,24 +43,39 @@ class ReglaFlood:
         """Inicializa la regla."""
         self.config = config or ConfigFlood()
 
+    def _cfg(self, ctx: Contexto) -> ConfigFlood:
+        """Resuelve los umbrales dinámicos desde GestorUmbrales o la configuración local."""
+        if ctx.umbrales is None:
+            return self.config
+        g = ctx.umbrales.config.global_rules
+        return ConfigFlood(
+            activa=self.config.activa,
+            ventana_min=g.flood_window_min,
+            excluir=self.config.excluir,
+            resolver_min=g.flood_resolve_min,
+            medio=ConfigNivelFlood(minimo=g.flood_med_min, factor_ritmo=g.flood_med_factor),
+            alto=ConfigNivelFlood(minimo=g.flood_high_min, factor_ritmo=g.flood_high_factor),
+        )
+
     def comprobar(self, ctx: Contexto) -> list[Alerta]:
         """Evalúa si el nodo emisor supera los umbrales de paquetes en la ventana móvil de 10 min."""
         if ctx.nodo is None:
             return []
 
-        if isinstance(ctx.evento, PaqueteDecodificado) and ctx.evento.portnum in self.config.excluir:
+        cfg = self._cfg(ctx)
+        if isinstance(ctx.evento, PaqueteDecodificado) and ctx.evento.portnum in cfg.excluir:
             return []
 
-        limite = ctx.ahora - timedelta(minutes=self.config.ventana_min)
+        limite = ctx.ahora - timedelta(minutes=cfg.ventana_min)
         paquetes = len([ts for ts in ctx.nodo.packet_timestamps_10m if ts >= limite])
 
         ritmo = ctx.bases.ritmo_tipico_nodo(ctx.nodo, ctx.ahora)
         if ritmo is not None:
-            umbral_alto = max(self.config.alto.minimo, int(self.config.alto.factor_ritmo * ritmo))
-            umbral_medio = max(self.config.medio.minimo, int(self.config.medio.factor_ritmo * ritmo))
+            umbral_alto = max(cfg.alto.minimo, int(cfg.alto.factor_ritmo * ritmo))
+            umbral_medio = max(cfg.medio.minimo, int(cfg.medio.factor_ritmo * ritmo))
         else:
-            umbral_alto = self.config.alto.minimo
-            umbral_medio = self.config.medio.minimo
+            umbral_alto = cfg.alto.minimo
+            umbral_medio = cfg.medio.minimo
 
         riesgo: str | None = None
         umbral_aplicado = 0
@@ -78,11 +93,11 @@ class ReglaFlood:
                 Alerta(
                     regla=self.id,
                     riesgo=riesgo,
-                    mensaje=f"{nombre_corto} ha emitido {paquetes} paquetes en {self.config.ventana_min} min",
+                    mensaje=f"{nombre_corto} ha emitido {paquetes} paquetes en {cfg.ventana_min} min",
                     nodo=ctx.nodo.node_id,
                     datos={
                         "paquetes": paquetes,
-                        "ventana_min": self.config.ventana_min,
+                        "ventana_min": cfg.ventana_min,
                         "ritmo_tipico": round(ritmo, 1) if ritmo is not None else None,
                         "umbral": umbral_aplicado,
                     },
@@ -97,17 +112,18 @@ class ReglaFlood:
         if nodo is None:
             return False
 
-        limite = ctx.ahora - timedelta(minutes=self.config.ventana_min)
+        cfg = self._cfg(ctx)
+        limite = ctx.ahora - timedelta(minutes=cfg.ventana_min)
         paquetes = len([ts for ts in nodo.packet_timestamps_10m if ts >= limite])
 
         ritmo = ctx.bases.ritmo_tipico_nodo(nodo, ctx.ahora)
         umbral_medio = (
-            max(self.config.medio.minimo, int(self.config.medio.factor_ritmo * ritmo))
+            max(cfg.medio.minimo, int(cfg.medio.factor_ritmo * ritmo))
             if ritmo is not None
-            else self.config.medio.minimo
+            else cfg.medio.minimo
         )
 
         return not (
             paquetes < umbral_medio
-            and (ctx.ahora - abierta.evidencia_en).total_seconds() >= self.config.resolver_min * 60
+            and (ctx.ahora - abierta.evidencia_en).total_seconds() >= cfg.resolver_min * 60
         )

@@ -82,6 +82,8 @@ Todas las alertas emitidas por el motor incorporan obligatoriamente en su carga 
 | `router-cluster` | `routers_enlazados`, `vecinos`, `umbral` | `Router {corto} enlazado con {routers_enlazados} routers más: posible clúster redundante` |
 | `asymmetric-link` | `delta_db`, `snr_peor`, `snr_mejor`, `otro_nodo` | `Enlace asimétrico en {corto} (Δ > 6 dB): oye a {otro_nodo} a {snr_peor} dB pero él le oye a {snr_mejor} dB` |
 | `key-security` | `motivo`, `rol`, `clave_fingerprint`, `tipo_anomalia` | `{corto} ({rol}) presenta anomalía de clave pública: {motivo}` |
+| `config-intervals` | `variante`, `mediana_s`, `minimo_s`, `recomendado_s`, `muestras`, `rol` | `{corto} difunde {variante} cada {mediana} (mínimo {minimo}, recomendado {recomendado})` |
+| `client-base-fw` | `rol`, `firmware`, `version_minima`, `solucion` | `{corto} tiene rol CLIENT_BASE con firmware {firmware} (>= 2.7.17)...` |
 
 ### `reglas.yaml` de arranque
 
@@ -232,6 +234,17 @@ asymmetric-link:
 
 key-security:
   activa: true
+  min_bytes_unicos: 16
+  resolver_h: 24
+
+config-intervals:
+  activa: true
+  muestras_minimas: 4
+  resolver_h: 24
+
+client-base-fw:
+  activa: true
+  version_minima: "2.7.17"
 
 silencios: []
 ```

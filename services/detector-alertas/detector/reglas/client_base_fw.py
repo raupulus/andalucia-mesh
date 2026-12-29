@@ -58,6 +58,15 @@ class ReglaClientBaseFw:
         parche = int(m.group(3)) if m.group(3) else 0
         return (mayor, menor, parche)
 
+    def _min_version_tuple(self, ctx: Contexto) -> tuple[tuple[int, int, int], str]:
+        """Devuelve la versión mínima afectada como tupla y cadena desde GestorUmbrales o config local."""
+        if ctx.umbrales is not None:
+            g = ctx.umbrales.config.global_rules
+            tup = (g.client_base_fw_min_major, g.client_base_fw_min_minor, g.client_base_fw_min_patch)
+            return tup, f"{tup[0]}.{tup[1]}.{tup[2]}"
+        tup = self.parse_version(self.config.version_minima) or (2, 7, 17)
+        return tup, self.config.version_minima
+
     def comprobar(self, ctx: Contexto) -> list[Alerta]:
         """Evalúa si el nodo emite con rol CLIENT_BASE y firmware igual o superior al umbral."""
         if ctx.nodo is None:
@@ -69,7 +78,7 @@ class ReglaClientBaseFw:
 
         fw = ctx.nodo.firmware
         ver = self.parse_version(fw)
-        min_ver = self.parse_version(self.config.version_minima) or (2, 7, 17)
+        min_ver, min_ver_str = self._min_version_tuple(ctx)
 
         if ver is None or ver < min_ver:
             return []
@@ -81,7 +90,7 @@ class ReglaClientBaseFw:
                 riesgo="bajo",
                 tipo="clientes",
                 mensaje=(
-                    f"{nombre_corto} tiene rol CLIENT_BASE con firmware {fw} (>= 2.7.17), "
+                    f"{nombre_corto} tiene rol CLIENT_BASE con firmware {fw} (>= {min_ver_str}), "
                     "lo que actúa como ROUTER_LATE ralentizando la propagación. "
                     "Se recomienda cambiar el rol a CLIENT o CLIENT_MUTE."
                 ),
@@ -89,7 +98,7 @@ class ReglaClientBaseFw:
                 datos={
                     "rol": rol,
                     "firmware": fw,
-                    "version_minima": self.config.version_minima,
+                    "version_minima": min_ver_str,
                     "solucion": "Config → Dispositivo → Rol → cambiar a CLIENT o CLIENT_MUTE si el nodo no necesita enrutar",
                 },
             )
@@ -106,5 +115,5 @@ class ReglaClientBaseFw:
             return False
 
         ver = self.parse_version(nodo.firmware)
-        min_ver = self.parse_version(self.config.version_minima) or (2, 7, 17)
+        min_ver, _ = self._min_version_tuple(ctx)
         return ver is not None and ver >= min_ver

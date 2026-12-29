@@ -33,8 +33,21 @@ class AlertThreshold extends Model
 
     public const GROUP_CLIENT_MUTE = 'client_mute';
 
+    public const GROUP_GLOBAL = 'global';
+
     /**
-     * Grupos canónicos de roles en la red.
+     * Grupos canónicos asociados a roles de dispositivos Meshtastic.
+     *
+     * @var list<string>
+     */
+    public const ROLE_GROUPS = [
+        self::GROUP_ROUTER,
+        self::GROUP_CLIENT,
+        self::GROUP_CLIENT_MUTE,
+    ];
+
+    /**
+     * Todos los grupos persistidos en la matriz de calibración (roles + reglas globales).
      *
      * @var list<string>
      */
@@ -42,6 +55,7 @@ class AlertThreshold extends Model
         self::GROUP_ROUTER,
         self::GROUP_CLIENT,
         self::GROUP_CLIENT_MUTE,
+        self::GROUP_GLOBAL,
     ];
 
     /**
@@ -70,7 +84,7 @@ class AlertThreshold extends Model
     }
 
     /**
-     * Scope para filtrar parámetros por grupo de roles.
+     * Scope para filtrar parámetros por grupo de roles o bloque global.
      *
      * @param  Builder<AlertThreshold>  $query
      * @return Builder<AlertThreshold>

@@ -54,9 +54,11 @@ class ReglaInfraSilent:
                 return []
             min_medio_h = silence_warn
             alto_h = silence_crit
+            factor_intervalo = ctx.umbrales.config.global_rules.infra_silent_interval_factor
         else:
             min_medio_h = self.config.medio.minimo_h
             alto_h = self.config.alto_h
+            factor_intervalo = self.config.medio.factor_intervalo
 
         dias_seguimiento = getattr(ctx.general, "seguimiento_dias", 7)
         if not isinstance(dias_seguimiento, (int, float)):
@@ -82,7 +84,7 @@ class ReglaInfraSilent:
             if intervalo_s is not None and min_medio_h > 0:
                 umbral_medio_h = max(
                     min_medio_h,
-                    (self.config.medio.factor_intervalo * intervalo_s) / 3600.0,
+                    (factor_intervalo * intervalo_s) / 3600.0,
                 )
             else:
                 umbral_medio_h = min_medio_h

@@ -36,13 +36,29 @@ class ReglaPrivateChaff:
         """Inicializa la regla."""
         self.config = config or ConfigPrivateChaff()
 
+    def _cfg(self, ctx: Contexto) -> ConfigPrivateChaff:
+        """Resuelve los umbrales dinámicos desde GestorUmbrales o la configuración local."""
+        if ctx.umbrales is None:
+            return self.config
+        g = ctx.umbrales.config.global_rules
+        return ConfigPrivateChaff(
+            activa=self.config.activa,
+            ventana_10m_min=self.config.ventana_10m_min,
+            umbral_10m_medio=g.private_chaff_10m_med,
+            ventana_1h_min=self.config.ventana_1h_min,
+            umbral_1h_medio=g.private_chaff_1h_med,
+            umbral_1h_alto=g.private_chaff_1h_high,
+            resolver_min=g.private_chaff_resolve_min,
+        )
+
     def comprobar(self, ctx: Contexto) -> list[Alerta]:
         """Evalúa si el nodo emite volumen excesivo de paquetes encriptados privados."""
         if ctx.nodo is None:
             return []
 
-        limite_10m = ctx.ahora - timedelta(minutes=self.config.ventana_10m_min)
-        limite_1h = ctx.ahora - timedelta(minutes=self.config.ventana_1h_min)
+        cfg = self._cfg(ctx)
+        limite_10m = ctx.ahora - timedelta(minutes=cfg.ventana_10m_min)
+        limite_1h = ctx.ahora - timedelta(minutes=cfg.ventana_1h_min)
 
         recientes_10m = [t for t in ctx.nodo.private_chaff_1h if t >= limite_10m]
         recientes_1h = [t for t in ctx.nodo.private_chaff_1h if t >= limite_1h]
@@ -51,9 +67,9 @@ class ReglaPrivateChaff:
         cuenta_1h = len(recientes_1h)
 
         riesgo: str | None = None
-        if cuenta_1h > self.config.umbral_1h_alto:
+        if cuenta_1h > cfg.umbral_1h_alto:
             riesgo = "alto"
-        elif cuenta_10m > self.config.umbral_10m_medio or cuenta_1h > self.config.umbral_1h_medio:
+        elif cuenta_10m > cfg.umbral_10m_medio or cuenta_1h > cfg.umbral_1h_medio:
             riesgo = "medio"
 
         if riesgo is not None:
@@ -80,6 +96,6 @@ class ReglaPrivateChaff:
         if nodo is None:
             return True
 
-        limite = ctx.ahora - timedelta(minutes=self.config.resolver_min)
+        limite = ctx.ahora - timedelta(minutes=self._cfg(ctx).resolver_min)
         recientes = [t for t in nodo.private_chaff_1h if t >= limite]
         return len(recientes) > 5

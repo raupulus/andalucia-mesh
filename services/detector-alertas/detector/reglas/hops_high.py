@@ -79,7 +79,12 @@ class ReglaHopsHigh:
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
         """La alerta se resuelve cuando el nodo emite 2 paquetes seguidos dentro de los límites válidos."""
         nodo = ctx.estado.nodes.get(abierta.nodo)
-        if nodo is None or len(nodo.hop_starts) < self.config.resolver_paquetes:
+        resolver_paq = (
+            max(1, ctx.umbrales.config.global_rules.hops_high_resolve_packets)
+            if ctx.umbrales is not None
+            else self.config.resolver_paquetes
+        )
+        if nodo is None or len(nodo.hop_starts) < resolver_paq:
             return True
 
         gestor = ctx.umbrales or GestorUmbrales()
@@ -88,5 +93,5 @@ class ReglaHopsHigh:
         umbrales_grupo = gestor.obtener_grupo(rol)
         umbral_aviso = umbrales_grupo.hop_limit_warning
 
-        ultimos_saltos = list(nodo.hop_starts)[-self.config.resolver_paquetes :]
+        ultimos_saltos = list(nodo.hop_starts)[-resolver_paq:]
         return not all(h < umbral_aviso for h in ultimos_saltos)

@@ -36,6 +36,20 @@ class ReglaPollAbuse:
         """Inicializa la regla."""
         self.config = config or ConfigPollAbuse()
 
+    def _cfg(self, ctx: Contexto) -> ConfigPollAbuse:
+        """Resuelve los umbrales dinámicos desde GestorUmbrales o la configuración local."""
+        if ctx.umbrales is None:
+            return self.config
+        g = ctx.umbrales.config.global_rules
+        return ConfigPollAbuse(
+            activa=self.config.activa,
+            ventana_min=g.poll_abuse_window_min,
+            umbral_bajo=g.poll_abuse_low,
+            umbral_medio=g.poll_abuse_med,
+            umbral_alto=g.poll_abuse_high,
+            resolver_min=g.poll_abuse_resolve_min,
+        )
+
     def comprobar(self, ctx: Contexto) -> list[Alerta]:
         """Evalúa si el nodo ha lanzado solicitudes de sondeo por broadcast."""
         if ctx.nodo is None or not isinstance(ctx.evento, PaqueteDecodificado):
@@ -57,16 +71,17 @@ class ReglaPollAbuse:
         if not es_sondeo:
             return []
 
-        limite = ctx.ahora - timedelta(minutes=self.config.ventana_min)
+        cfg = self._cfg(ctx)
+        limite = ctx.ahora - timedelta(minutes=cfg.ventana_min)
         sondeos_15m = [p for p in ctx.nodo.broadcast_polls_1h if p[0] >= limite]
         cuenta = len(sondeos_15m)
 
         riesgo: str | None = None
-        if cuenta >= self.config.umbral_alto:
+        if cuenta >= cfg.umbral_alto:
             riesgo = "alto"
-        elif cuenta >= self.config.umbral_medio:
+        elif cuenta >= cfg.umbral_medio:
             riesgo = "medio"
-        elif cuenta >= self.config.umbral_bajo:
+        elif cuenta >= cfg.umbral_bajo:
             riesgo = "bajo"
 
         if riesgo is not None:
@@ -75,12 +90,12 @@ class ReglaPollAbuse:
                 Alerta(
                     regla=self.id,
                     riesgo=riesgo,
-                    mensaje=f"{nombre_corto} ha emitido {cuenta} sondeo(s) a broadcast (^all) en {self.config.ventana_min} min",
+                    mensaje=f"{nombre_corto} ha emitido {cuenta} sondeo(s) a broadcast (^all) en {cfg.ventana_min} min",
                     nodo=ctx.nodo.node_id,
                     datos={
                         "sondeos_15m": cuenta,
                         "tipo_sondeo": ctx.evento.portnum,
-                        "ventana_min": self.config.ventana_min,
+                        "ventana_min": cfg.ventana_min,
                         "provincia": ctx.nodo.province or "FUERA",
                         "dentro_andalucia": ctx.nodo.dentro_andalucia,
                     },
@@ -94,6 +109,6 @@ class ReglaPollAbuse:
         if nodo is None:
             return True
 
-        limite = ctx.ahora - timedelta(minutes=self.config.resolver_min)
+        limite = ctx.ahora - timedelta(minutes=self._cfg(ctx).resolver_min)
         recientes = [p for p in nodo.broadcast_polls_1h if p[0] >= limite]
         return len(recientes) > 0

@@ -34,19 +34,33 @@ class ReglaTracerouteFlood:
         """Inicializa la regla."""
         self.config = config or ConfigTracerouteFlood()
 
+    def _cfg(self, ctx: Contexto) -> ConfigTracerouteFlood:
+        """Resuelve los umbrales dinámicos desde GestorUmbrales o la configuración local."""
+        if ctx.umbrales is None:
+            return self.config
+        g = ctx.umbrales.config.global_rules
+        return ConfigTracerouteFlood(
+            activa=self.config.activa,
+            ventana_min=g.traceroute_flood_window_min,
+            umbral_medio=g.traceroute_flood_med,
+            umbral_alto=g.traceroute_flood_high,
+            resolver_min=g.traceroute_flood_resolve_min,
+        )
+
     def comprobar(self, ctx: Contexto) -> list[Alerta]:
         """Evalúa si el nodo emisor supera los umbrales de traceroutes en 30 minutos."""
         if ctx.nodo is None:
             return []
 
-        limite = ctx.ahora - timedelta(minutes=self.config.ventana_min)
+        cfg = self._cfg(ctx)
+        limite = ctx.ahora - timedelta(minutes=cfg.ventana_min)
         recientes = [t for t in ctx.nodo.traceroute_timestamps_1h if t >= limite]
         cuenta = len(recientes)
 
         riesgo: str | None = None
-        if cuenta >= self.config.umbral_alto:
+        if cuenta >= cfg.umbral_alto:
             riesgo = "alto"
-        elif cuenta >= self.config.umbral_medio:
+        elif cuenta >= cfg.umbral_medio:
             riesgo = "medio"
 
         if riesgo is not None:
@@ -55,11 +69,11 @@ class ReglaTracerouteFlood:
                 Alerta(
                     regla=self.id,
                     riesgo=riesgo,
-                    mensaje=f"{nombre_corto} ha lanzado {cuenta} traceroutes en los últimos {self.config.ventana_min} min",
+                    mensaje=f"{nombre_corto} ha lanzado {cuenta} traceroutes en los últimos {cfg.ventana_min} min",
                     nodo=ctx.nodo.node_id,
                     datos={
                         "traceroutes_30m": cuenta,
-                        "ventana_min": self.config.ventana_min,
+                        "ventana_min": cfg.ventana_min,
                         "provincia": ctx.nodo.province or "FUERA",
                         "dentro_andalucia": ctx.nodo.dentro_andalucia,
                     },
@@ -73,6 +87,6 @@ class ReglaTracerouteFlood:
         if nodo is None:
             return True
 
-        limite = ctx.ahora - timedelta(minutes=self.config.resolver_min)
+        limite = ctx.ahora - timedelta(minutes=self._cfg(ctx).resolver_min)
         recientes = [t for t in nodo.traceroute_timestamps_1h if t >= limite]
         return len(recientes) > 0

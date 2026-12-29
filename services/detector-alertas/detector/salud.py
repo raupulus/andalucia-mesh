@@ -114,7 +114,9 @@ class ServidorSalud:
             "motor": {
                 "nodos_rastreados": len(self.motor.estado.nodes),
                 "gateways_rastreados": len(self.motor.estado.gateways),
-                "reglas_activas": len(self.motor.recarga.reglas_activas),
+                "reglas_activas": sum(
+                    1 for rid in self.motor.recarga.reglas_activas if self.motor.umbrales.regla_activa(rid)
+                ),
             },
             "umbrales": {
                 "version": self.motor.umbrales.version,
@@ -144,6 +146,10 @@ class ServidorSalud:
 
         try:
             version = self.motor.umbrales.actualizar_desde_dict(datos)
+            transiciones_cierre = self.motor.resolver_reglas_deshabilitadas(self.motor.umbrales.ultima_recarga)
+            for t in transiciones_cierre:
+                await self.persistencia.guardar_transicion(t)
+                self.socket_alertas.emitir_transicion(t)
 
             # Persistir en PostgreSQL snm_detector para tolerancia a reinicios
             fuente_umbrales = datos.get("umbrales", datos)

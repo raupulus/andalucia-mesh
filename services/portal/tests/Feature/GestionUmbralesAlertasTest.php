@@ -252,7 +252,70 @@ class GestionUmbralesAlertasTest extends TestCase
 
         Http::assertSent(function (Request $request) {
             return str_contains($request->url(), '/internal/recargar-umbrales')
-                && isset($request['umbrales']['router']);
+                && isset($request['umbrales']['router'])
+                && isset($request['umbrales']['global']);
         });
+    }
+
+    /**
+     * El operador puede navegar a las pestañas globales, editar reglas e interruptores y sincronizar con el detector.
+     */
+    public function test_guardar_reglas_globales_e_interruptores_sincroniza_con_detector(): void
+    {
+        Http::fake([
+            '*/internal/recargar-umbrales' => Http::response(['ok' => true, 'status' => 'reloaded'], 200),
+        ]);
+
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'activo' => true,
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(GestionUmbralesAlertas::class)
+            ->call('setActiveTab', 'channel')
+            ->assertSet('activeTab', 'channel')
+            ->set('umbrales.global.chutil_low_pct', 22.5)
+            ->set('umbrales.global.config_intervals_enabled', 0)
+            ->call('setActiveTab', 'antispam')
+            ->assertSet('activeTab', 'antispam')
+            ->set('umbrales.global.text_flood_high', 12.0)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('alert_thresholds', [
+            'role_group' => 'global',
+            'parameter' => 'chutil_low_pct',
+            'value_numeric' => 22.5,
+        ]);
+        $this->assertDatabaseHas('alert_thresholds', [
+            'role_group' => 'global',
+            'parameter' => 'config_intervals_enabled',
+            'value_numeric' => 0.0,
+        ]);
+
+        Http::assertSent(function (Request $request): bool {
+            return str_contains($request->url(), '/internal/recargar-umbrales')
+                && (float) ($request['umbrales']['global']['chutil_low_pct'] ?? 0) === 22.5
+                && (float) ($request['umbrales']['global']['config_intervals_enabled'] ?? 1) === 0.0
+                && (float) ($request['umbrales']['global']['text_flood_high'] ?? 0) === 12.0;
+        });
+    }
+
+    /**
+     * La validación cruzada rechaza escaleras globales incoherentes (ej. chutil_low_pct > chutil_med_pct).
+     */
+    public function test_validacion_cruzada_rechaza_escalera_global_incoherente(): void
+    {
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'activo' => true,
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(GestionUmbralesAlertas::class)
+            ->set('umbrales.global.chutil_low_pct', 35.0) // Mayor que chutil_med_pct (30.0)
+            ->call('save')
+            ->assertHasErrors(['umbrales.global.chutil_low_pct']);
     }
 }

@@ -38,9 +38,21 @@ class ReglaRouterCluster:
         """Inicializa la regla con su configuración."""
         self.config = config or ConfigRouterCluster()
 
+    def _cfg(self, ctx: Contexto) -> ConfigRouterCluster:
+        """Resuelve los umbrales dinámicos desde GestorUmbrales o la configuración local."""
+        if ctx.umbrales is None:
+            return self.config
+        g = ctx.umbrales.config.global_rules
+        return ConfigRouterCluster(
+            activa=self.config.activa,
+            umbral_routers=g.router_cluster_min_routers,
+            ventana_h=g.router_cluster_window_h,
+            resolver_routers=g.router_cluster_resolve_routers,
+        )
+
     def _obtener_routers_vecinos(self, ctx: Contexto, node_id: str) -> list[str]:
         """Obtiene la lista de IDs de otros routers enlazados directamente en la ventana temporal."""
-        limite = ctx.ahora - timedelta(hours=self.config.ventana_h)
+        limite = ctx.ahora - timedelta(hours=self._cfg(ctx).ventana_h)
         vecinos_routers: set[str] = set()
 
         # 1. Vecinos directos reportados por el propio nodo
@@ -72,10 +84,11 @@ class ReglaRouterCluster:
         if rol not in ROUTER_ROLES:
             return []
 
+        cfg = self._cfg(ctx)
         routers_enlazados = self._obtener_routers_vecinos(ctx, ctx.nodo.node_id)
         total = len(routers_enlazados)
 
-        if total >= self.config.umbral_routers:
+        if total >= cfg.umbral_routers:
             nombre_corto = ctx.nodo.short or ctx.nodo.node_id
             labels = []
             for r_id in routers_enlazados[:4]:
@@ -97,7 +110,7 @@ class ReglaRouterCluster:
                     datos={
                         "routers_enlazados": total,
                         "vecinos": routers_enlazados,
-                        "umbral": self.config.umbral_routers,
+                        "umbral": cfg.umbral_routers,
                     },
                     tipo="infraestructura",
                 )
@@ -107,7 +120,8 @@ class ReglaRouterCluster:
 
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
         """Determina si la alerta sigue activa evaluando el número actual de routers enlazados."""
+        cfg = self._cfg(ctx)
         routers_enlazados = self._obtener_routers_vecinos(ctx, abierta.nodo)
-        if len(routers_enlazados) < self.config.resolver_routers:
+        if len(routers_enlazados) < cfg.resolver_routers:
             return False
-        return (ctx.ahora - abierta.actualizada_en).total_seconds() <= (self.config.ventana_h * 3600)
+        return (ctx.ahora - abierta.actualizada_en).total_seconds() <= (cfg.ventana_h * 3600)

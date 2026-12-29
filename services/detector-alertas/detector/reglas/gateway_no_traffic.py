@@ -32,8 +32,20 @@ class ReglaGatewayNoTraffic:
         """Inicializa la regla con su configuración."""
         self.config = config or ConfigGatewayNoTraffic()
 
+    def _cfg(self, ctx: Contexto) -> ConfigGatewayNoTraffic:
+        """Resuelve los umbrales dinámicos desde GestorUmbrales o la configuración local."""
+        if ctx.umbrales is None:
+            return self.config
+        g = ctx.umbrales.config.global_rules
+        return ConfigGatewayNoTraffic(
+            activa=self.config.activa,
+            ventana_s=int(round(g.gateway_no_traffic_min * 60)),
+            umbral_min=g.gateway_no_traffic_min,
+        )
+
     def comprobar(self, ctx: Contexto) -> list[Alerta]:
         """Evalúa pasarelas con historial de recepciones que lleven más de 1 hora sin tráfico LoRa."""
+        cfg = self._cfg(ctx)
         alertas: list[Alerta] = []
         dias_seguimiento = getattr(ctx.general, "seguimiento_dias", 7)
         if not isinstance(dias_seguimiento, (int, float)):
@@ -57,7 +69,7 @@ class ReglaGatewayNoTraffic:
             if gw.last_seen_at <= gw.last_lora_rx_at and silencio_mqtt_s >= 900:
                 continue
 
-            if silencio_s >= self.config.ventana_s:
+            if silencio_s >= cfg.ventana_s:
                 nodo_info = ctx.estado.nodes.get(gw.gateway_id)
                 nombre_corto = (nodo_info.short if nodo_info else None) or gw.gateway_id
 
@@ -73,7 +85,7 @@ class ReglaGatewayNoTraffic:
                         datos={
                             "ultimo_paquete": gw.last_lora_rx_at.isoformat(),
                             "silencio_min": round(silencio_min, 1),
-                            "umbral_min": self.config.umbral_min,
+                            "umbral_min": cfg.umbral_min,
                         },
                         tipo="infraestructura",
                     )

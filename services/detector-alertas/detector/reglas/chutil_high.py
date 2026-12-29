@@ -35,11 +35,27 @@ class ReglaChutilHigh:
         """Inicializa la regla."""
         self.config = config or ConfigChutilHigh()
 
+    def _cfg(self, ctx: Contexto) -> ConfigChutilHigh:
+        """Resuelve los umbrales dinámicos desde GestorUmbrales o la configuración local."""
+        if ctx.umbrales is None:
+            return self.config
+        g = ctx.umbrales.config.global_rules
+        return ConfigChutilHigh(
+            activa=self.config.activa,
+            bajo=g.chutil_low_pct,
+            medio=g.chutil_med_pct,
+            alto=g.chutil_high_pct,
+            resolver=g.chutil_resolve_pct,
+            peso_routers=g.chutil_weight_routers,
+            peso_clientes=g.chutil_weight_clients,
+        )
+
     def comprobar(self, ctx: Contexto) -> list[Alerta]:
         """Evalúa si el nodo emisor reporta una saturación del canal superior a los umbrales."""
         if ctx.nodo is None or ctx.nodo.last_channel_utilization is None:
             return []
 
+        cfg = self._cfg(ctx)
         rol = (ctx.nodo.role or "").strip().upper()
         es_router = ctx.es_infraestructura(ctx.nodo.node_id) or rol in ctx.bases.infra_roles
         es_cliente = rol in ("CLIENT", "CLIENT_BASE")
@@ -51,11 +67,11 @@ class ReglaChutilHigh:
         chutil = ctx.nodo.last_channel_utilization
         riesgo: str | None = None
 
-        if chutil > self.config.alto:
+        if chutil > cfg.alto:
             riesgo = "alto"
-        elif chutil > self.config.medio:
+        elif chutil > cfg.medio:
             riesgo = "medio"
-        elif chutil > self.config.bajo:
+        elif chutil > cfg.bajo:
             riesgo = "bajo"
 
         if riesgo is not None:
@@ -68,8 +84,8 @@ class ReglaChutilHigh:
                 sat_prov = ctx.bases.saturacion_provincial(
                     ctx.estado,
                     ctx.nodo.province,
-                    peso_routers=self.config.peso_routers,
-                    peso_clientes=self.config.peso_clientes,
+                    peso_routers=cfg.peso_routers,
+                    peso_clientes=cfg.peso_clientes,
                     ahora=ctx.ahora,
                 )
 
@@ -83,7 +99,7 @@ class ReglaChutilHigh:
                     datos={
                         "chutil": round(chutil, 1),
                         "rol": rol,
-                        "peso_rol": self.config.peso_routers if es_router else self.config.peso_clientes,
+                        "peso_rol": cfg.peso_routers if es_router else cfg.peso_clientes,
                         "saturacion_provincial": round(sat_prov, 1) if sat_prov is not None else None,
                         "provincia": ctx.nodo.province or "FUERA",
                         "dentro_andalucia": ctx.nodo.dentro_andalucia,
@@ -97,4 +113,4 @@ class ReglaChutilHigh:
         nodo = ctx.estado.nodes.get(abierta.nodo)
         if nodo is None or nodo.last_channel_utilization is None:
             return True
-        return nodo.last_channel_utilization > self.config.resolver
+        return nodo.last_channel_utilization > self._cfg(ctx).resolver

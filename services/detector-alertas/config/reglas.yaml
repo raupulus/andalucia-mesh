@@ -196,19 +196,9 @@ noise-high:
   resolver_db: 5
 
 config-intervals:
-  activa: false
-  tolerancia: 0.5
-  muestras_minimas: 3
+  activa: true
+  muestras_minimas: 4
   resolver_h: 24
-  movil_desde_m: 500
-  recomendado_h:
-    nodeinfo: 72
-    posicion_fijo: 72
-    posicion_movil: 1
-    telemetria_dispositivo: 4
-    telemetria_entorno: 4
-  telemetria_energia:
-    maximo_24h: 2
 
 new-node-burst:
   activa: false

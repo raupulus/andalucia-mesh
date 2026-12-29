@@ -207,11 +207,11 @@ METADATOS_REGLAS: dict[str, dict[str, Any]] = {
     },
     "config-intervals": {
         "nombre": "Intervalos de emisión agresivos",
-        "descripcion": "Emisión de telemetría o posición más frecuente de lo recomendado",
+        "descripcion": "Cadencia sostenida de difusión broadcast (NodeInfo, telemetría o posición) inferior al mínimo permitido por rol",
         "fase": "ampliacion",
-        "afecta_malla": True,
-        "riesgos": ["bajo"],
-        "tipos": ["infraestructura"],
+        "afecta_malla": False,
+        "riesgos": ["bajo", "medio"],
+        "tipos": ["infraestructura", "clientes"],
     },
     "new-node-burst": {
         "nombre": "Ráfaga de nodos nuevos",

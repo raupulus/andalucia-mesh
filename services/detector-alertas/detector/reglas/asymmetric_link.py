@@ -39,6 +39,18 @@ class ReglaAsymmetricLink:
         """Inicializa la regla con su configuración."""
         self.config = config or ConfigAsymmetricLink()
 
+    def _cfg(self, ctx: Contexto) -> ConfigAsymmetricLink:
+        """Resuelve los umbrales dinámicos desde GestorUmbrales o la configuración local."""
+        if ctx.umbrales is None:
+            return self.config
+        g = ctx.umbrales.config.global_rules
+        return ConfigAsymmetricLink(
+            activa=self.config.activa,
+            delta_snr_db=g.asymmetric_link_delta_db,
+            ventana_h=g.asymmetric_link_window_h,
+            resolver_db=g.asymmetric_link_resolve_db,
+        )
+
     def _es_rol_valido(self, ctx: Contexto, node_id: str) -> bool:
         """Comprueba si el nodo posee un rol autorizado (no CLIENT_MUTE ni desconocido)."""
         nodo = ctx.estado.nodes.get(node_id)
@@ -58,8 +70,9 @@ class ReglaAsymmetricLink:
         if not self._es_rol_valido(ctx, nodo_a):
             return []
 
+        cfg = self._cfg(ctx)
         alertas: list[Alerta] = []
-        limite = ctx.ahora - timedelta(hours=self.config.ventana_h)
+        limite = ctx.ahora - timedelta(hours=cfg.ventana_h)
         pares_evaluados: set[str] = set()
 
         # Buscar enlaces bidireccionales en el grafo RF
@@ -83,7 +96,7 @@ class ReglaAsymmetricLink:
             snr_ba = enlace_vuelta[1]
             delta = abs(snr_ab - snr_ba)
 
-            if delta > self.config.delta_snr_db:
+            if delta > cfg.delta_snr_db:
                 # El sujeto de la alerta es el extremo que oye peor (menor SNR recibido)
                 # Enlace (src -> dst): dst recibe con SNR snr_ab
                 # Enlace (dst -> src): src recibe con SNR snr_ba
@@ -111,7 +124,7 @@ class ReglaAsymmetricLink:
                         regla=self.id,
                         riesgo="medio",
                         mensaje=(
-                            f"Enlace asimétrico en {nombre_corto} (Δ > {self.config.delta_snr_db:g} dB): "
+                            f"Enlace asimétrico en {nombre_corto} (Δ > {cfg.delta_snr_db:g} dB): "
                             f"oye a {otro_nombre} a {round(snr_peor, 1)} dB pero él le oye a {round(snr_mejor, 1)} dB"
                         ),
                         nodo=sujeto_id,
@@ -120,7 +133,7 @@ class ReglaAsymmetricLink:
                             "snr_peor": round(snr_peor, 1),
                             "snr_mejor": round(snr_mejor, 1),
                             "otro_nodo": otro_extremo,
-                            "umbral_delta": self.config.delta_snr_db,
+                            "umbral_delta": cfg.delta_snr_db,
                         },
                         tipo="infraestructura",
                     )
@@ -134,15 +147,16 @@ class ReglaAsymmetricLink:
         if not otro_id or not isinstance(otro_id, str):
             return False
 
-        limite = ctx.ahora - timedelta(hours=self.config.ventana_h)
+        cfg = self._cfg(ctx)
+        limite = ctx.ahora - timedelta(hours=cfg.ventana_h)
         ab = ctx.estado.rf_links.get((abierta.nodo, otro_id))
         ba = ctx.estado.rf_links.get((otro_id, abierta.nodo))
 
         if ab is None or ba is None or ab[0] < limite or ba[0] < limite:
-            return (ctx.ahora - abierta.actualizada_en).total_seconds() <= (self.config.ventana_h * 3600)
+            return (ctx.ahora - abierta.actualizada_en).total_seconds() <= (cfg.ventana_h * 3600)
 
         delta = abs(ab[1] - ba[1])
-        if delta <= self.config.resolver_db:
+        if delta <= cfg.resolver_db:
             return False
 
-        return (ctx.ahora - abierta.actualizada_en).total_seconds() <= (self.config.ventana_h * 3600)
+        return (ctx.ahora - abierta.actualizada_en).total_seconds() <= (cfg.ventana_h * 3600)

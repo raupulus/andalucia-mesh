@@ -40,10 +40,15 @@ class ReglaBatteryLow:
 
     def comprobar(self, ctx: Contexto) -> list[Alerta]:
         """Evalúa si las últimas muestras consecutivas están por debajo de los umbrales dinámicos."""
-        if ctx.nodo is None or len(ctx.nodo.battery_samples) < self.config.muestras_minimas:
+        muestras_min = (
+            max(1, ctx.umbrales.config.global_rules.battery_low_min_samples)
+            if ctx.umbrales is not None
+            else self.config.muestras_minimas
+        )
+        if ctx.nodo is None or len(ctx.nodo.battery_samples) < muestras_min:
             return []
 
-        ultimas = list(ctx.nodo.battery_samples)[-self.config.muestras_minimas :]
+        ultimas = list(ctx.nodo.battery_samples)[-muestras_min:]
         # Si está alimentado externamente (> 100%), no hay alerta de batería baja
         if any(bat > 100 for _, bat, _ in ultimas):
             return []
@@ -121,7 +126,7 @@ class ReglaBatteryLow:
                         "rol": rol,
                         "provincia": ctx.nodo.province or "FUERA",
                         "dentro_andalucia": ctx.nodo.dentro_andalucia,
-                        "muestras": self.config.muestras_minimas,
+                        "muestras": muestras_min,
                     },
                 )
             ]

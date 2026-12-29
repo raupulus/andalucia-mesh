@@ -117,6 +117,14 @@ class AlertThresholdService
     }
 
     /**
+     * Obtiene un parámetro numérico global del bloque de reglas transversales.
+     */
+    public function getGlobal(string $parameter, ?float $default = null): float
+    {
+        return $this->getForGroup(AlertThreshold::GROUP_GLOBAL, $parameter, $default);
+    }
+
+    /**
      * Obtiene todos los parámetros numéricos de un grupo de roles.
      *
      * @return array<string, float>

@@ -48,22 +48,29 @@ class ReglaRebootLoop:
         umbrales_grupo = gestor.obtener_grupo(rol)
 
         if ctx.umbrales is not None:
+            g = ctx.umbrales.config.global_rules
             umbral_alto = umbrales_grupo.reboot_loop_count_10m
             umbral_medio = umbrales_grupo.reboot_loop_count_5m
+            ventana_alta_min = g.reboot_loop_window_high_min
+            ventana_media_min = g.reboot_loop_window_med_min
+            uptime_arranque_s = g.reboot_loop_boot_uptime_s
         else:
             umbral_alto = self.config.umbral_alto
             umbral_medio = self.config.umbral_medio
+            ventana_alta_min = self.config.ventana_alta_min
+            ventana_media_min = self.config.ventana_media_min
+            uptime_arranque_s = self.config.uptime_arranque_s
 
         ahora = ctx.ahora
-        limite_10m = ahora - timedelta(minutes=self.config.ventana_alta_min)
-        limite_5m = ahora - timedelta(minutes=self.config.ventana_media_min)
+        limite_10m = ahora - timedelta(minutes=ventana_alta_min)
+        limite_5m = ahora - timedelta(minutes=ventana_media_min)
 
         reinicios_10m = [r for r in ctx.nodo.reboots_24h if r >= limite_10m]
         reinicios_5m = [r for r in ctx.nodo.reboots_24h if r >= limite_5m]
 
         uptime_estable = (
             ctx.nodo.last_uptime_seconds is not None
-            and ctx.nodo.last_uptime_seconds >= self.config.uptime_arranque_s
+            and ctx.nodo.last_uptime_seconds >= uptime_arranque_s
         )
         if uptime_estable:
             nodeinfo_10m = []
@@ -83,11 +90,11 @@ class ReglaRebootLoop:
         if cuenta_10m >= umbral_alto:
             riesgo = "alto"
             eventos = cuenta_10m
-            ventana_min = self.config.ventana_alta_min
+            ventana_min = ventana_alta_min
         elif cuenta_5m >= umbral_medio:
             riesgo = "medio"
             eventos = cuenta_5m
-            ventana_min = self.config.ventana_media_min
+            ventana_min = ventana_media_min
         # Soporte para bucles lentos acumulados en 60 min (>= umbral_medio reinicios)
         elif len([r for r in ctx.nodo.reboots_24h if r >= ahora - timedelta(minutes=60)]) >= umbral_medio:
             es_infra = ctx.es_infraestructura(ctx.nodo.node_id) or (ctx.nodo.role or "").upper() in ctx.bases.infra_roles
@@ -124,9 +131,17 @@ class ReglaRebootLoop:
         if nodo is None:
             return True
 
-        limite_resolucion = ctx.ahora - timedelta(minutes=self.config.resolver_min)
+        if ctx.umbrales is not None:
+            g = ctx.umbrales.config.global_rules
+            resolver_min = g.reboot_loop_resolve_min
+            uptime_arranque_s = g.reboot_loop_boot_uptime_s
+        else:
+            resolver_min = self.config.resolver_min
+            uptime_arranque_s = self.config.uptime_arranque_s
+
+        limite_resolucion = ctx.ahora - timedelta(minutes=resolver_min)
         reinicios_en_ventana = [r for r in nodo.reboots_24h if r >= limite_resolucion]
-        if nodo.last_uptime_seconds is not None and nodo.last_uptime_seconds >= self.config.uptime_arranque_s:
+        if nodo.last_uptime_seconds is not None and nodo.last_uptime_seconds >= uptime_arranque_s:
             return len(reinicios_en_ventana) > 0
         nodeinfo_en_ventana = [r for r in nodo.nodeinfo_timestamps_1h if r >= limite_resolucion]
         return (len(reinicios_en_ventana) + len(nodeinfo_en_ventana)) > 0

@@ -174,6 +174,60 @@
                 background: rgba(192, 132, 252, 0.15);
                 color: #d8b4fe;
             }
+            .fi-tab-badge-global {
+                background: rgba(245, 158, 11, 0.14);
+                color: #b45309;
+            }
+            .dark .fi-tab-badge-global {
+                background: rgba(251, 191, 36, 0.18);
+                color: #fde68a;
+            }
+
+            .fi-umbrales-card-header-top {
+                display: flex;
+                align-items: flex-start;
+                justify-content: space-between;
+                gap: 0.75rem;
+                width: 100%;
+            }
+            .fi-umbrales-toggle-select {
+                height: 2rem;
+                border-radius: 9999px;
+                border: 1px solid #d1d5db;
+                background: #f9fafb;
+                color: #111827;
+                padding: 0 0.75rem;
+                font-size: 0.75rem;
+                font-weight: 700;
+                cursor: pointer;
+                flex-shrink: 0;
+            }
+            .dark .fi-umbrales-toggle-select {
+                background: #1F2029;
+                border-color: #4b5563;
+                color: #f9fafb;
+            }
+            .fi-umbrales-toggles-list {
+                display: flex;
+                flex-direction: column;
+                gap: 0.5rem;
+                padding: 0.75rem;
+                border-radius: 0.5rem;
+                background: #f9fafb;
+                border: 1px solid #e5e7eb;
+            }
+            .dark .fi-umbrales-toggles-list {
+                background: #1F2029;
+                border-color: #3D3E4D;
+            }
+            .fi-umbrales-toggle-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 0.75rem;
+                font-size: 0.78rem;
+                font-weight: 600;
+            }
 
             .fi-umbrales-tab-desc {
                 font-size: 0.8rem;
@@ -413,6 +467,36 @@
                     <span>{{ __('admin.alert_thresholds.tab_client_mute') }}</span>
                     <span class="fi-umbrales-tab-badge fi-tab-badge-mute">MUTE</span>
                 </button>
+
+                <button
+                    type="button"
+                    wire:click="setActiveTab('channel')"
+                    class="fi-umbrales-tab-btn {{ $activeTab === 'channel' ? 'active' : '' }}"
+                >
+                    <x-heroicon-o-signal />
+                    <span>{{ __('admin.alert_thresholds.tab_channel') }}</span>
+                    <span class="fi-umbrales-tab-badge fi-tab-badge-global">RF</span>
+                </button>
+
+                <button
+                    type="button"
+                    wire:click="setActiveTab('antispam')"
+                    class="fi-umbrales-tab-btn {{ $activeTab === 'antispam' ? 'active' : '' }}"
+                >
+                    <x-heroicon-o-shield-exclamation />
+                    <span>{{ __('admin.alert_thresholds.tab_antispam') }}</span>
+                    <span class="fi-umbrales-tab-badge fi-tab-badge-global">SPAM</span>
+                </button>
+
+                <button
+                    type="button"
+                    wire:click="setActiveTab('topology')"
+                    class="fi-umbrales-tab-btn {{ $activeTab === 'topology' ? 'active' : '' }}"
+                >
+                    <x-heroicon-o-globe-alt />
+                    <span>{{ __('admin.alert_thresholds.tab_topology') }}</span>
+                    <span class="fi-umbrales-tab-badge fi-tab-badge-global">RED</span>
+                </button>
             </nav>
         </div>
 
@@ -422,12 +506,19 @@
                 {{ __('admin.alert_thresholds.tab_router_desc') }}
             @elseif ($activeTab === 'client')
                 {{ __('admin.alert_thresholds.tab_client_desc') }}
-            @else
+            @elseif ($activeTab === 'client_mute')
                 {{ __('admin.alert_thresholds.tab_client_mute_desc') }}
+            @elseif ($activeTab === 'channel')
+                {{ __('admin.alert_thresholds.tab_channel_desc') }}
+            @elseif ($activeTab === 'antispam')
+                {{ __('admin.alert_thresholds.tab_antispam_desc') }}
+            @else
+                {{ __('admin.alert_thresholds.tab_topology_desc') }}
             @endif
         </div>
 
-        {{-- Rejilla de Secciones de Parámetros --}}
+        @if (in_array($activeTab, \App\Models\AlertThreshold::ROLE_GROUPS, true))
+        {{-- Rejilla de Secciones de Parámetros por Rol --}}
         <div class="fi-umbrales-grid">
 
             {{-- 1. Saltos LoRa en Origen --}}
@@ -593,6 +684,82 @@
                             <p class="fi-umbrales-error">{{ $message }}</p>
                         @enderror
                     </div>
+
+                    <div class="fi-umbrales-field">
+                        <label class="fi-umbrales-label">
+                            {{ __('admin.alert_thresholds.param_environment_interval_min_s') }}
+                        </label>
+                        <div class="fi-umbrales-input-wrapper">
+                            <input
+                                type="number"
+                                step="60"
+                                min="60"
+                                wire:model="umbrales.{{ $activeTab }}.environment_interval_min_s"
+                                class="fi-umbrales-input"
+                            />
+                            <span class="fi-umbrales-unit-tag">segundos</span>
+                        </div>
+                        @error("umbrales.{$activeTab}.environment_interval_min_s")
+                            <p class="fi-umbrales-error">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div class="fi-umbrales-field">
+                        <label class="fi-umbrales-label">
+                            {{ __('admin.alert_thresholds.param_environment_interval_recommended_s') }}
+                        </label>
+                        <div class="fi-umbrales-input-wrapper">
+                            <input
+                                type="number"
+                                step="60"
+                                min="60"
+                                wire:model="umbrales.{{ $activeTab }}.environment_interval_recommended_s"
+                                class="fi-umbrales-input"
+                            />
+                            <span class="fi-umbrales-unit-tag">segundos</span>
+                        </div>
+                        @error("umbrales.{$activeTab}.environment_interval_recommended_s")
+                            <p class="fi-umbrales-error">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div class="fi-umbrales-field">
+                        <label class="fi-umbrales-label">
+                            {{ __('admin.alert_thresholds.param_position_interval_min_s') }}
+                        </label>
+                        <div class="fi-umbrales-input-wrapper">
+                            <input
+                                type="number"
+                                step="60"
+                                min="60"
+                                wire:model="umbrales.{{ $activeTab }}.position_interval_min_s"
+                                class="fi-umbrales-input"
+                            />
+                            <span class="fi-umbrales-unit-tag">segundos</span>
+                        </div>
+                        @error("umbrales.{$activeTab}.position_interval_min_s")
+                            <p class="fi-umbrales-error">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div class="fi-umbrales-field">
+                        <label class="fi-umbrales-label">
+                            {{ __('admin.alert_thresholds.param_position_interval_recommended_s') }}
+                        </label>
+                        <div class="fi-umbrales-input-wrapper">
+                            <input
+                                type="number"
+                                step="60"
+                                min="60"
+                                wire:model="umbrales.{{ $activeTab }}.position_interval_recommended_s"
+                                class="fi-umbrales-input"
+                            />
+                            <span class="fi-umbrales-unit-tag">segundos</span>
+                        </div>
+                        @error("umbrales.{$activeTab}.position_interval_recommended_s")
+                            <p class="fi-umbrales-error">{{ $message }}</p>
+                        @enderror
+                    </div>
                 </div>
             </div>
 
@@ -665,6 +832,26 @@
                             <span class="fi-umbrales-unit-tag">%</span>
                         </div>
                         @error("umbrales.{$activeTab}.battery_resolution_pct")
+                            <p class="fi-umbrales-error">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div class="fi-umbrales-field">
+                        <label class="fi-umbrales-label">
+                            {{ __('admin.alert_thresholds.param_battery_low_days_7d') }}
+                        </label>
+                        <div class="fi-umbrales-input-wrapper">
+                            <input
+                                type="number"
+                                step="1"
+                                min="1"
+                                max="7"
+                                wire:model="umbrales.{{ $activeTab }}.battery_low_days_7d"
+                                class="fi-umbrales-input"
+                            />
+                            <span class="fi-umbrales-unit-tag">días / 7d</span>
+                        </div>
+                        @error("umbrales.{$activeTab}.battery_low_days_7d")
                             <p class="fi-umbrales-error">{{ $message }}</p>
                         @enderror
                     </div>
@@ -782,10 +969,96 @@
                             <p class="fi-umbrales-error">{{ $message }}</p>
                         @enderror
                     </div>
+
+                    <div class="fi-umbrales-field">
+                        <label class="fi-umbrales-label">
+                            {{ __('admin.alert_thresholds.param_reboots_weekly_warning') }}
+                        </label>
+                        <div class="fi-umbrales-input-wrapper">
+                            <input
+                                type="number"
+                                step="1"
+                                min="1"
+                                wire:model="umbrales.{{ $activeTab }}.reboots_weekly_warning"
+                                class="fi-umbrales-input"
+                            />
+                            <span class="fi-umbrales-unit-tag">reinicios / 7d</span>
+                        </div>
+                        @error("umbrales.{$activeTab}.reboots_weekly_warning")
+                            <p class="fi-umbrales-error">{{ $message }}</p>
+                        @enderror
+                    </div>
                 </div>
             </div>
 
         </div>
+        @else
+        {{-- Rejilla de Reglas Globales y Transversales --}}
+        <div class="fi-umbrales-grid">
+            @foreach ($this->getGlobalCards($activeTab) as $card)
+                <div class="fi-umbrales-card">
+                    <div class="fi-umbrales-card-header">
+                        <div class="fi-umbrales-card-header-top">
+                            <div>
+                                <h4 class="fi-umbrales-card-title">{{ $card['title'] }}</h4>
+                                <p class="fi-umbrales-card-desc">{{ $card['desc'] }}</p>
+                            </div>
+                            @if (! empty($card['toggle']))
+                                <select
+                                    wire:model="umbrales.global.{{ $card['toggle'] }}"
+                                    class="fi-umbrales-toggle-select"
+                                    aria-label="{{ $card['title'] }}"
+                                >
+                                    <option value="1">{{ __('admin.alert_thresholds.rule_enabled') }}</option>
+                                    <option value="0">{{ __('admin.alert_thresholds.rule_disabled') }}</option>
+                                </select>
+                            @endif
+                        </div>
+                    </div>
+
+                    @if (! empty($card['toggles']))
+                        <div class="fi-umbrales-toggles-list">
+                            @foreach ($card['toggles'] as $tgl)
+                                <div class="fi-umbrales-toggle-row">
+                                    <span>{{ $tgl['label'] }}</span>
+                                    <select
+                                        wire:model="umbrales.global.{{ $tgl['key'] }}"
+                                        class="fi-umbrales-toggle-select"
+                                        aria-label="{{ $tgl['label'] }}"
+                                    >
+                                        <option value="1">{{ __('admin.alert_thresholds.rule_enabled') }}</option>
+                                        <option value="0">{{ __('admin.alert_thresholds.rule_disabled') }}</option>
+                                    </select>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    <div class="fi-umbrales-field-group">
+                        @foreach ($card['fields'] as $fld)
+                            <div class="fi-umbrales-field">
+                                <label class="fi-umbrales-label">{{ $fld['label'] }}</label>
+                                <div class="fi-umbrales-input-wrapper">
+                                    <input
+                                        type="number"
+                                        step="{{ $fld['step'] ?? '1' }}"
+                                        min="{{ $fld['min'] ?? '0' }}"
+                                        @if (isset($fld['max'])) max="{{ $fld['max'] }}" @endif
+                                        wire:model="umbrales.global.{{ $fld['key'] }}"
+                                        class="fi-umbrales-input"
+                                    />
+                                    <span class="fi-umbrales-unit-tag">{{ $fld['unit'] }}</span>
+                                </div>
+                                @error("umbrales.global.{$fld['key']}")
+                                    <p class="fi-umbrales-error">{{ $message }}</p>
+                                @enderror
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endforeach
+        </div>
+        @endif
 
         {{-- Barra de Guardar al Pie --}}
         <div class="fi-umbrales-footer">
