@@ -143,14 +143,6 @@
                                     <span>Andalucía (Andalucia)</span>
                                 </label>
                                 <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; cursor: pointer;">
-                                    <input type="checkbox" id="chkTest" onchange="actualizarConfiguracion()" />
-                                    <span>Test</span>
-                                </label>
-                                <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; cursor: pointer;">
-                                    <input type="checkbox" id="chkBots" onchange="actualizarConfiguracion()" />
-                                    <span>Bots</span>
-                                </label>
-                                <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; cursor: pointer;">
                                     <input type="checkbox" id="chkSos" onchange="actualizarConfiguracion()" />
                                     <span>sos (Emergencias Mesh)</span>
                                 </label>
@@ -547,7 +539,7 @@
         <script src="/js/qrcode.min.js"></script>
         <script>
             if (typeof QRCode === 'undefined') {
-                document.write('<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"><\/script>');
+                document.write('<script src="/configurador/qrcode.min.js"><\/script>');
             }
         </script>
         <script type="module" src="/configurador/configurador.js"></script>

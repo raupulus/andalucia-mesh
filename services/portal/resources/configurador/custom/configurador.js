@@ -10767,14 +10767,6 @@ function f_() {
 			name: "Andalucia"
 		},
 		{
-			id: "chkTest",
-			name: "Test"
-		},
-		{
-			id: "chkBots",
-			name: "Bots"
-		},
-		{
 			id: "chkSos",
 			name: "sos"
 		}
@@ -10842,7 +10834,7 @@ function f_() {
 			position: {
 				positionBroadcastSmartEnabled: !1,
 				positionBroadcastSecs: a,
-				positionFlags: n ? 0 : 137,
+				positionFlags: 0,
 				fixedPosition: !n
 			},
 			security: { serialEnabled: !0 }

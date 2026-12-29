@@ -186,8 +186,6 @@ export function construirYamlDeseado() {
   const opcionales = [
     { id: "chkIberia", name: "Iberia" },
     { id: "chkAndalucia", name: "Andalucia" },
-    { id: "chkTest", name: "Test" },
-    { id: "chkBots", name: "Bots" },
     { id: "chkSos", name: "sos" }
   ];
 
@@ -276,7 +274,7 @@ export function construirYamlDeseado() {
       position: {
         positionBroadcastSmartEnabled: false,
         positionBroadcastSecs: positionSecs,
-        positionFlags: esClientMute ? 0 : 137,
+        positionFlags: 0,
         fixedPosition: !esClientMute
       },
       security: {

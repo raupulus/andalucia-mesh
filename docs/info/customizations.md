@@ -89,6 +89,7 @@ Al actualizar la versión de una imagen de terceros (ej. subir de etiqueta de ve
     - ./custom/index.html:/usr/share/nginx/html/index.html:ro
     - ./custom/styles.css:/usr/share/nginx/html/styles.css:ro
     - ./custom/configurador.js:/usr/share/nginx/html/configurador.js:ro
+    - ./custom/qrcode.min.js:/usr/share/nginx/html/qrcode.min.js:ro
   ```
 
 ---
@@ -120,4 +121,4 @@ Al actualizar la versión de una imagen de terceros (ej. subir de etiqueta de ve
 
 ---
 
-> Creado: 2026-10-08 · Última revisión: 2026-10-27
+> Creado: 2026-10-08 · Última revisión: 2026-12-29

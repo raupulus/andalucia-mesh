@@ -26,6 +26,7 @@ services:
       - ./custom/index.html:/usr/share/nginx/html/index.html:ro
       - ./custom/styles.css:/usr/share/nginx/html/styles.css:ro
       - ./custom/configurador.js:/usr/share/nginx/html/configurador.js:ro
+      - ./custom/qrcode.min.js:/usr/share/nginx/html/qrcode.min.js:ro
     env_file:
       - path: /srv/comun/.env
         required: false

@@ -5,9 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Configurador de Dispositivos — Andalucía Mesh</title>
     <meta name="description" content="Configura tu nodo Meshtastic para Andalucía Mesh con el estándar oficial SFNarrow vía Web Serial, Bluetooth, QR o archivo YAML." />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
     <base href="/configurador/" />
     <link rel="stylesheet" href="/configurador/styles.css" />
   </head>
@@ -143,14 +140,6 @@
                 <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; cursor: pointer;">
                   <input type="checkbox" id="chkAndalucia" onchange="actualizarConfiguracion()" />
                   <span>Andalucía (Andalucia)</span>
-                </label>
-                <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; cursor: pointer;">
-                  <input type="checkbox" id="chkTest" onchange="actualizarConfiguracion()" />
-                  <span>Test</span>
-                </label>
-                <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; cursor: pointer;">
-                  <input type="checkbox" id="chkBots" onchange="actualizarConfiguracion()" />
-                  <span>Bots</span>
                 </label>
                 <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; cursor: pointer;">
                   <input type="checkbox" id="chkSos" onchange="actualizarConfiguracion()" />
@@ -507,8 +496,8 @@
       window.process = window.process || { env: { NODE_ENV: "production" }, version: "", versions: {}, platform: "browser", cwd: function() { return ""; } };
     </script>
 
-    <!-- Librería externa para generación de QR en cliente (bundle ligero sin dependencias) -->
-    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <!-- Librería autoalojada para generación de QR en cliente (cero peticiones a CDN externos, RN-06) -->
+    <script src="/configurador/qrcode.min.js"></script>
 
     <!-- Lógica del configurador de Andalucía Mesh -->
     <script type="module" src="/configurador/configurador.js"></script>

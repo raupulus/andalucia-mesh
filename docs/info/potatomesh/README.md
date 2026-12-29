@@ -158,4 +158,4 @@ Copia: diaria con `.backup`, etiqueta `potato`, 7 diarias (`../infrastructure/04
 6. Plantilla `app.erb` personalizada montada en `/app/views/layouts/app.erb:ro` para mostrar el indicador de retención (`RETENTION_BADGE`) en el navbar de escritorio y móvil (CUST-04).
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-15
+> Creado: 2026-10-07 · Última revisión: 2026-12-29

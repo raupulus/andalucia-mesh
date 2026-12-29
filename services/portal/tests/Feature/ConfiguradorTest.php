@@ -30,6 +30,11 @@ class ConfiguradorTest extends TestCase
         $response->assertSee('E22P-868M30S');
         $response->assertSee('chkIberia');
         $response->assertSee('chkAndalucia');
+        $response->assertSee('chkSos');
+        $response->assertDontSee('chkTest');
+        $response->assertDontSee('chkBots');
+        $response->assertDontSee('cdn.jsdelivr.net');
+        $response->assertDontSee('fonts.googleapis.com');
     }
 
     public function test_configurador_usa_layout_del_portal_y_modo_oscuro_por_defecto(): void
