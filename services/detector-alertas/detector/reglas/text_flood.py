@@ -26,8 +26,10 @@ class ReglaTextFlood:
     id: ClassVar[str] = "text-flood"
     nombre: ClassVar[str] = "Ráfaga de mensajes de texto"
     descripcion: ClassVar[str] = "Emisión excesiva de mensajes de texto en 1 min (> 5 bajo, 6-10 medio, > 10 alto)"
-    fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
-    afecta_malla: ClassVar[bool] = True
+    fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
+    afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("bajo", "medio", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura", "clientes")
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"text"})
     Config: ClassVar[type[BaseModel]] = ConfigTextFlood
 

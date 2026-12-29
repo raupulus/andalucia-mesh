@@ -30,7 +30,9 @@ class ReglaRouterCluster:
         "Router enlazado directamente con 3 o más routers vecinos (excluye ROUTER_LATE)"
     )
     fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
-    afecta_malla: ClassVar[bool] = True
+    afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("medio",)
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura",)
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"routing", "all"})
     Config: ClassVar[type[BaseModel]] = ConfigRouterCluster
 

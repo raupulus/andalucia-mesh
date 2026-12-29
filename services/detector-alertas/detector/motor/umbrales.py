@@ -234,93 +234,101 @@ class UmbralesGlobal(BaseModel):
     client_base_fw_min_patch: int = Field(default=17, description="Parche mínimo afectado en CLIENT_BASE")
 
 
+def _default_router() -> UmbralesGrupo:
+    """Construye los umbrales calibrados por defecto para el grupo 'router'."""
+    return UmbralesGrupo(
+        hop_limit_recommended=3,
+        hop_limit_warning=5,
+        hop_limit_critical=7,
+        nodeinfo_interval_min_s=86400,
+        nodeinfo_interval_recommended_s=259200,
+        telemetry_interval_min_s=7200,
+        telemetry_interval_recommended_s=14400,
+        environment_interval_min_s=14400,
+        environment_interval_recommended_s=14400,
+        position_interval_min_s=86400,
+        position_interval_recommended_s=259200,
+        battery_warning_pct=60.0,
+        battery_critical_pct=40.0,
+        battery_resolution_pct=70.0,
+        battery_low_days_7d=2,
+        sunset_battery_min_pct=60.0,
+        silence_warning_h=6.0,
+        silence_critical_h=24.0,
+        reboot_loop_count_5m=3,
+        reboot_loop_count_10m=5,
+        reboots_weekly_warning=5,
+    )
+
+
+def _default_client() -> UmbralesGrupo:
+    """Construye los umbrales calibrados por defecto para el grupo 'client'."""
+    return UmbralesGrupo(
+        hop_limit_recommended=3,
+        hop_limit_warning=6,
+        hop_limit_critical=7,
+        nodeinfo_interval_min_s=43200,
+        nodeinfo_interval_recommended_s=259200,
+        telemetry_interval_min_s=3600,
+        telemetry_interval_recommended_s=7200,
+        environment_interval_min_s=7200,
+        environment_interval_recommended_s=14400,
+        position_interval_min_s=43200,
+        position_interval_recommended_s=259200,
+        battery_warning_pct=35.0,
+        battery_critical_pct=15.0,
+        battery_resolution_pct=45.0,
+        battery_low_days_7d=2,
+        sunset_battery_min_pct=0.0,
+        silence_warning_h=0.0,
+        silence_critical_h=0.0,
+        reboot_loop_count_5m=3,
+        reboot_loop_count_10m=5,
+        reboots_weekly_warning=7,
+    )
+
+
+def _default_client_mute() -> UmbralesGrupo:
+    """Construye los umbrales calibrados por defecto para el grupo 'client_mute'."""
+    return UmbralesGrupo(
+        hop_limit_recommended=3,
+        hop_limit_warning=6,
+        hop_limit_critical=7,
+        nodeinfo_interval_min_s=21600,
+        nodeinfo_interval_recommended_s=86400,
+        telemetry_interval_min_s=1800,
+        telemetry_interval_recommended_s=3600,
+        environment_interval_min_s=3600,
+        environment_interval_recommended_s=14400,
+        position_interval_min_s=3600,
+        position_interval_recommended_s=21600,
+        battery_warning_pct=25.0,
+        battery_critical_pct=10.0,
+        battery_resolution_pct=30.0,
+        battery_low_days_7d=3,
+        sunset_battery_min_pct=0.0,
+        silence_warning_h=0.0,
+        silence_critical_h=0.0,
+        reboot_loop_count_5m=4,
+        reboot_loop_count_10m=6,
+        reboots_weekly_warning=10,
+    )
+
+
 class UmbralesConfig(BaseModel):
     """Estructura completa de configuración de umbrales por rol y reglas globales."""
 
-    router: UmbralesGrupo = Field(default_factory=UmbralesGrupo)
-    client: UmbralesGrupo = Field(default_factory=UmbralesGrupo)
-    client_mute: UmbralesGrupo = Field(default_factory=UmbralesGrupo)
+    router: UmbralesGrupo = Field(default_factory=_default_router)
+    client: UmbralesGrupo = Field(default_factory=_default_client)
+    client_mute: UmbralesGrupo = Field(default_factory=_default_client_mute)
     global_rules: UmbralesGlobal = Field(default_factory=UmbralesGlobal)
     version: int = Field(default=0)
-    actualizado_en: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    actualizado_en: datetime = Field(default_factory=lambda: datetime(1970, 1, 1, tzinfo=UTC))
 
     @classmethod
     def por_defecto(cls) -> UmbralesConfig:
         """Genera la configuración con la matriz de calibración estándar de Andalucía Mesh."""
-        return cls(
-            router=UmbralesGrupo(
-                hop_limit_recommended=3,
-                hop_limit_warning=5,
-                hop_limit_critical=7,
-                nodeinfo_interval_min_s=86400,
-                nodeinfo_interval_recommended_s=259200,
-                telemetry_interval_min_s=7200,
-                telemetry_interval_recommended_s=14400,
-                environment_interval_min_s=14400,
-                environment_interval_recommended_s=14400,
-                position_interval_min_s=86400,
-                position_interval_recommended_s=259200,
-                battery_warning_pct=60.0,
-                battery_critical_pct=40.0,
-                battery_resolution_pct=70.0,
-                battery_low_days_7d=2,
-                sunset_battery_min_pct=60.0,
-                silence_warning_h=6.0,
-                silence_critical_h=24.0,
-                reboot_loop_count_5m=3,
-                reboot_loop_count_10m=5,
-                reboots_weekly_warning=5,
-            ),
-            client=UmbralesGrupo(
-                hop_limit_recommended=3,
-                hop_limit_warning=6,
-                hop_limit_critical=7,
-                nodeinfo_interval_min_s=43200,
-                nodeinfo_interval_recommended_s=259200,
-                telemetry_interval_min_s=3600,
-                telemetry_interval_recommended_s=7200,
-                environment_interval_min_s=7200,
-                environment_interval_recommended_s=14400,
-                position_interval_min_s=43200,
-                position_interval_recommended_s=259200,
-                battery_warning_pct=35.0,
-                battery_critical_pct=15.0,
-                battery_resolution_pct=45.0,
-                battery_low_days_7d=2,
-                sunset_battery_min_pct=0.0,
-                silence_warning_h=0.0,
-                silence_critical_h=0.0,
-                reboot_loop_count_5m=3,
-                reboot_loop_count_10m=5,
-                reboots_weekly_warning=7,
-            ),
-            client_mute=UmbralesGrupo(
-                hop_limit_recommended=3,
-                hop_limit_warning=6,
-                hop_limit_critical=7,
-                nodeinfo_interval_min_s=21600,
-                nodeinfo_interval_recommended_s=86400,
-                telemetry_interval_min_s=1800,
-                telemetry_interval_recommended_s=3600,
-                environment_interval_min_s=3600,
-                environment_interval_recommended_s=14400,
-                position_interval_min_s=3600,
-                position_interval_recommended_s=21600,
-                battery_warning_pct=25.0,
-                battery_critical_pct=10.0,
-                battery_resolution_pct=30.0,
-                battery_low_days_7d=3,
-                sunset_battery_min_pct=0.0,
-                silence_warning_h=0.0,
-                silence_critical_h=0.0,
-                reboot_loop_count_5m=4,
-                reboot_loop_count_10m=6,
-                reboots_weekly_warning=10,
-            ),
-            global_rules=UmbralesGlobal(),
-            version=0,
-            actualizado_en=datetime(1970, 1, 1, tzinfo=UTC),
-        )
+        return cls()
 
 
 def _sanear_actualizacion_modelo(modelo_actual: BaseModel, crudos: dict[str, Any]) -> dict[str, Any]:
@@ -348,7 +356,9 @@ class GestorUmbrales:
         self.config: UmbralesConfig = config or UmbralesConfig.por_defecto()
         self.version: int = self.config.version
         self.ultima_recarga: datetime = self.config.actualizado_en
+        self.ultima_recarga_en: datetime = self.config.actualizado_en
         self.routers_coordinados: frozenset[str] = frozenset()
+        self.esperando_sincronizacion_inicial: bool = False
 
     @staticmethod
     def normalizar_node_id(node_id: str) -> str:
@@ -385,8 +395,8 @@ class GestorUmbrales:
 
     def regla_activa(self, rule_id: str) -> bool:
         """Indica si una regla operativa está habilitada dinámicamente en la matriz global."""
-        attr = REGLA_TOGGLE_ATTR.get(rule_id)
-        if not attr:
+        attr = REGLA_TOGGLE_ATTR.get(rule_id, f"{rule_id.replace('-', '_')}_enabled")
+        if not hasattr(self.config.global_rules, attr):
             return True
         val = getattr(self.config.global_rules, attr, 1)
         return int(round(float(val))) != 0
@@ -422,13 +432,15 @@ class GestorUmbrales:
         client_mute_grupo = self.config.client_mute.model_copy(update=client_mute_datos)
         global_grupo = self.config.global_rules.model_copy(update=global_datos)
 
+        version_dt = datetime.fromtimestamp(version, tz=UTC) if version > 0 else ahora
+
         nueva_config = UmbralesConfig(
             router=router_grupo,
             client=client_grupo,
             client_mute=client_mute_grupo,
             global_rules=global_grupo,
             version=version,
-            actualizado_en=ahora,
+            actualizado_en=version_dt,
         )
 
         # Actualizar lista de routers conocidos/gestionados en Andalucía si viene en la carga
@@ -440,10 +452,12 @@ class GestorUmbrales:
             }
             self.routers_coordinados = frozenset(n for n in normalizados if n)
 
-        # Asignación atómica de puntero en memoria
+        # Asignación atómica de puntero en memoria (preservando la versión exacta de origen)
         self.config = nueva_config
         self.version = version
-        self.ultima_recarga = ahora
+        self.ultima_recarga = version_dt
+        self.ultima_recarga_en = ahora
+        self.esperando_sincronizacion_inicial = False
 
         logger.info(
             "Umbrales en RAM actualizados atómicamente a versión %d (%d routers reconocidos, recargado en %s)",
@@ -523,6 +537,8 @@ class GestorUmbrales:
                 for nid in (self.normalizar_node_id(str(f["node_id"])) for f in filas)
                 if nid
             )
+            if normalizados:
+                self.esperando_sincronizacion_inicial = False
             if normalizados != self.routers_coordinados:
                 self.routers_coordinados = normalizados
                 logger.info(

@@ -51,8 +51,8 @@ class EstadoNodo:
     previous_keys: list[str] = field(default_factory=list)
     last_key_change_at: datetime | None = None
 
-    # Posiciones geográficas de las últimas 24 h: tuplas de (timestamp, latitud, longitud)
-    positions_24h: deque[tuple[datetime, float, float]] = field(default_factory=lambda: deque(maxlen=200))
+    # Posiciones geográficas en ventana dinámica: tuplas de (timestamp, latitud, longitud)
+    positions_24h: deque[tuple[datetime, float, float]] = field(default_factory=lambda: deque(maxlen=2000))
 
     # Vecinos directos reportados por NeighborInfo/enlaces: neighbor_id -> (timestamp, snr)
     direct_neighbors: dict[str, tuple[datetime, float]] = field(default_factory=dict)
@@ -64,42 +64,51 @@ class EstadoNodo:
 
     # Reinicios y actividad de telemetría
     last_uptime_seconds: int | None = None
-    reboots_24h: deque[datetime] = field(default_factory=lambda: deque(maxlen=100))
-    nodeinfo_timestamps_1h: deque[datetime] = field(default_factory=lambda: deque(maxlen=100))
+    reboots_24h: deque[datetime] = field(default_factory=lambda: deque(maxlen=200))
+    nodeinfo_timestamps_1h: deque[datetime] = field(default_factory=lambda: deque(maxlen=200))
 
     # Batería: tuplas de (timestamp, battery_level, voltage)
-    battery_samples: deque[tuple[datetime, int, float]] = field(default_factory=lambda: deque(maxlen=80))
+    battery_samples: deque[tuple[datetime, int, float]] = field(default_factory=lambda: deque(maxlen=200))
 
     # Paquetes y ritmo de emisión
-    packet_timestamps_10m: deque[datetime] = field(default_factory=lambda: deque(maxlen=500))
+    packet_timestamps_10m: deque[datetime] = field(default_factory=lambda: deque(maxlen=5000))
     hourly_packets: dict[int, int] = field(default_factory=dict)  # epoch_hour -> count (últimas 168 h)
 
     # Series especializadas para reglas de anomalías
-    text_messages_10m: deque[datetime] = field(default_factory=lambda: deque(maxlen=100))
-    telemetry_emissions_1h: deque[tuple[datetime, str]] = field(default_factory=lambda: deque(maxlen=500))
-    traceroute_timestamps_1h: deque[datetime] = field(default_factory=lambda: deque(maxlen=100))
-    broadcast_polls_1h: deque[tuple[datetime, str]] = field(default_factory=lambda: deque(maxlen=100))
-    private_chaff_1h: deque[datetime] = field(default_factory=lambda: deque(maxlen=200))
-    position_timestamps_1h: deque[datetime] = field(default_factory=lambda: deque(maxlen=200))
+    text_messages_10m: deque[datetime] = field(default_factory=lambda: deque(maxlen=500))
+    telemetry_emissions_1h: deque[tuple[datetime, str]] = field(default_factory=lambda: deque(maxlen=1000))
+    traceroute_timestamps_1h: deque[datetime] = field(default_factory=lambda: deque(maxlen=300))
+    broadcast_polls_1h: deque[tuple[datetime, str]] = field(default_factory=lambda: deque(maxlen=300))
+    private_chaff_1h: deque[datetime] = field(default_factory=lambda: deque(maxlen=500))
+    position_timestamps_1h: deque[datetime] = field(default_factory=lambda: deque(maxlen=500))
 
     # Intervalos propios entre emisiones sucesivas (últimos 50 intervalos en segundos)
     intervals: deque[float] = field(default_factory=lambda: deque(maxlen=50))
     _last_packet_time: datetime | None = None
 
     # Saltos de origen (hop_start)
-    hop_starts: deque[int] = field(default_factory=lambda: deque(maxlen=20))
+    hop_starts: deque[int] = field(default_factory=lambda: deque(maxlen=100))
 
     # Emisiones a ^all (timestamp, portnum)
-    all_emissions: deque[tuple[datetime, str]] = field(default_factory=lambda: deque(maxlen=20))
+    all_emissions: deque[tuple[datetime, str]] = field(default_factory=lambda: deque(maxlen=50))
 
     # Marcas temporales de broadcasts (^all) por variante de telemetría/posición/nodeinfo para config-intervals
     broadcast_variant_timestamps: dict[str, deque[datetime]] = field(default_factory=dict)
 
-    # Ocupación de canal reportada
+    # Ocupación de canal y tiempo de aire reportados
     last_channel_utilization: float | None = None
     last_chutil_at: datetime | None = None
+    last_air_util_tx: float | None = None
+    last_air_util_at: datetime | None = None
 
-    def registrar_paquete(self, pkt: PaqueteDecodificado, ahora: datetime) -> None:
+    def registrar_paquete(
+        self,
+        pkt: PaqueteDecodificado,
+        ahora: datetime,
+        boot_uptime_s: int = 180,
+        position_window_h: int = 24,
+        packet_window_min: int = 60,
+    ) -> None:
         """Actualiza el estado del nodo tras la llegada de un paquete propio."""
         self.last_seen = ahora
 
@@ -156,8 +165,9 @@ class EstadoNodo:
                 lon = float(lon_i) / 1e7
                 if lat != 0.0 or lon != 0.0:
                     self.positions_24h.append((ahora, lat, lon))
-                    limite_24h = ahora - timedelta(hours=24)
-                    while self.positions_24h and self.positions_24h[0][0] < limite_24h:
+                    horas_pos = max(24, int(position_window_h))
+                    limite_pos = ahora - timedelta(hours=horas_pos)
+                    while self.positions_24h and self.positions_24h[0][0] < limite_pos:
                         self.positions_24h.popleft()
             except (ValueError, TypeError):
                 pass
@@ -187,11 +197,12 @@ class EstadoNodo:
             else:
                 variante_bc = self._resolver_variante_broadcast(pkt.portnum, payload)
                 if variante_bc is not None:
-                    dq_bc = self.broadcast_variant_timestamps.setdefault(variante_bc, deque(maxlen=25))
+                    dq_bc = self.broadcast_variant_timestamps.setdefault(variante_bc, deque(maxlen=100))
                     if not dq_bc or (ahora - dq_bc[-1]).total_seconds() > 0:
                         dq_bc.append(ahora)
 
         # Registro por tipo de aplicación (portnum)
+        uptime_umbral = max(1, int(boot_uptime_s))
         if pkt.portnum == "text":
             self.text_messages_10m.append(ahora)
         elif pkt.portnum == "position":
@@ -199,7 +210,7 @@ class EstadoNodo:
             self.telemetry_emissions_1h.append((ahora, "position"))
         elif pkt.portnum == "nodeinfo":
             # Solo contabilizar como posible baliza de arranque en difusión si no consta un uptime alto estable
-            if es_broadcast and (self.last_uptime_seconds is None or self.last_uptime_seconds < 180):
+            if es_broadcast and (self.last_uptime_seconds is None or self.last_uptime_seconds < uptime_umbral):
                 self.nodeinfo_timestamps_1h.append(ahora)
             self.telemetry_emissions_1h.append((ahora, "nodeinfo"))
         elif pkt.portnum == "telemetry":
@@ -218,8 +229,11 @@ class EstadoNodo:
         elif pkt.portnum == "other":
             self.private_chaff_1h.append(ahora)
 
-        # Ritmo de paquetes (10 min y horario)
+        # Ritmo de paquetes (ventana deslizante y horario)
         self.packet_timestamps_10m.append(ahora)
+        limite_paq = ahora - timedelta(minutes=max(60, int(packet_window_min)))
+        while self.packet_timestamps_10m and self.packet_timestamps_10m[0] < limite_paq:
+            self.packet_timestamps_10m.popleft()
         epoch_hour = int(ahora.timestamp() // 3600)
         self.hourly_packets[epoch_hour] = self.hourly_packets.get(epoch_hour, 0) + 1
 
@@ -235,17 +249,24 @@ class EstadoNodo:
 
         uptime = dm.get("uptime_seconds") or ls.get("uptime_seconds")
         if uptime is not None:
-            self._procesar_uptime(int(uptime), ahora)
+            self._procesar_uptime(int(uptime), ahora, boot_uptime_s=uptime_umbral)
 
         bat = dm.get("battery_level")
         volt = dm.get("voltage")
         if bat is not None and volt is not None:
             self._procesar_bateria(int(bat), float(volt), ahora)
 
-        chutil = dm.get("channel_utilization") or ls.get("channel_utilization")
+        chutil = dm.get("channel_utilization") if dm.get("channel_utilization") is not None else ls.get("channel_utilization")
         if chutil is not None:
-            self.last_channel_utilization = float(chutil)
-            self.last_chutil_at = ahora
+            with contextlib.suppress(ValueError, TypeError):
+                self.last_channel_utilization = float(chutil)
+                self.last_chutil_at = ahora
+
+        air_tx = dm.get("air_util_tx") if dm.get("air_util_tx") is not None else ls.get("air_util_tx")
+        if air_tx is not None:
+            with contextlib.suppress(ValueError, TypeError):
+                self.last_air_util_tx = float(air_tx)
+                self.last_air_util_at = ahora
 
     @staticmethod
     def _resolver_variante_broadcast(portnum: str, payload: dict[str, object]) -> str | None:
@@ -261,13 +282,17 @@ class EstadoNodo:
                 return "device_metrics"
         return None
 
-    def _procesar_uptime(self, uptime: int, ahora: datetime) -> None:
-        """Detecta reinicios mediante caídas de uptime_seconds o arranques menores a 180s."""
+    def _procesar_uptime(self, uptime: int, ahora: datetime, boot_uptime_s: int = 180) -> None:
+        """Detecta reinicios mediante caídas de uptime_seconds o arranques menores a boot_uptime_s."""
+        umbral_s = max(1, int(boot_uptime_s))
         if self.last_uptime_seconds is not None:
             # Si el uptime cae abruptamente, es un reinicio
-            if uptime < self.last_uptime_seconds or uptime < 180 and (not self.reboots_24h or (ahora - self.reboots_24h[-1]).total_seconds() > 180):
+            if uptime < self.last_uptime_seconds or (
+                uptime < umbral_s
+                and (not self.reboots_24h or (ahora - self.reboots_24h[-1]).total_seconds() > umbral_s)
+            ):
                 self.reboots_24h.append(ahora)
-        elif uptime < 180:
+        elif uptime < umbral_s:
             # Primera muestra recibida con uptime de arranque reciente
             self.reboots_24h.append(ahora)
 
@@ -352,13 +377,26 @@ class EstadoMotor:
             self.gateways[gw_id] = EstadoGateway(gateway_id=gw_id, last_seen_at=ahora)
         return self.gateways[gw_id]
 
-    def registrar_paquete(self, pkt: PaqueteDecodificado, ahora: datetime | None = None) -> None:
+    def registrar_paquete(
+        self,
+        pkt: PaqueteDecodificado,
+        ahora: datetime | None = None,
+        boot_uptime_s: int = 180,
+        position_window_h: int = 24,
+        packet_window_min: int = 60,
+    ) -> None:
         """Actualiza el estado completo del motor con un paquete decodificado."""
         current_time = ahora or pkt.parsed_rx_first
 
         # 1. Nodo emisor
         nodo = self.obtener_o_crear_nodo(pkt.from_node_id, current_time)
-        nodo.registrar_paquete(pkt, current_time)
+        nodo.registrar_paquete(
+            pkt,
+            current_time,
+            boot_uptime_s=boot_uptime_s,
+            position_window_h=position_window_h,
+            packet_window_min=packet_window_min,
+        )
         self.known_ids_90d[pkt.from_node_id] = current_time
 
         # 2. Actividad MQTT propia si es un map_report de pasarela conocida o declarada

@@ -26,7 +26,9 @@ class Regla(Protocol):
     nombre: ClassVar[str]                       # para api_catalogo
     descripcion: ClassVar[str]
     fase: ClassVar[Literal["mvp", "ampliacion"]]
-    afecta_malla: ClassVar[bool]                # True = siempre infraestructura
+    afecta_malla: ClassVar[bool]                # True = siempre infraestructura (solo eventos globales de malla)
+    riesgos: ClassVar[tuple[str, ...]]          # riesgos que puede emitir la regla
+    tipos: ClassVar[tuple[str, ...]]            # tipos que puede emitir (alimenta METADATOS_REGLAS / api_catalogo)
     suscrita_a: ClassVar[frozenset[str]]        # portnums que la disparan; vacío = solo temporizador
     Config: ClassVar[type[BaseModel]]           # esquema de su bloque en reglas.yaml
     def comprobar(self, ctx: Contexto) -> list[Alerta]: ...                 # umbrales de apertura
@@ -46,7 +48,9 @@ class Contexto:
 ```
 
 - Las reglas son síncronas, sin E/S y deterministas para un `ahora` dado; presupuesto total < 5 ms por paquete.
-- **Registro:** decorador `@registrar` en `detector/reglas/`; al cargar `reglas.yaml` se instancian solo las de `activa: true`, validando el bloque con su `Config`. Regla registrada sin bloque → inactiva con aviso.
+- **Registro y autodescubrimiento:** decorador `@registrar` en `detector/reglas/` con autodescubrimiento mediante `pkgutil.iter_modules` en `detector/reglas/__init__.py` (eliminando `TR-07`) y generación automática de `METADATOS_REGLAS`; al cargar `reglas.yaml` se instancian las de `activa: true`, validando el bloque con su `Config`.
+- **Reevaluación inmediata de alertas abiertas:** tras cada recarga HTTP o de base de datos, `MotorAlertas.reevaluar_alertas_abiertas()` resuelve las alertas que dejaron de infringir el nuevo umbral o cuya regla se desactivó, actualiza la severidad (`riesgo`) sin esperar tráfico LoRa nuevo y sincroniza `catalogo.activa` en PostgreSQL.
+- **Instantáneas íntegras (formato v2):** `GestorInstantaneas` serializa la totalidad de los campos de `EstadoNodo`, `EstadoGateway` y `EstadoMotor`, evitando cierres espurios en el primer tick tras un reinicio.
 
 ### Gestor de Umbrales Dinámicos en Memoria RAM (`GestorUmbrales`)
 

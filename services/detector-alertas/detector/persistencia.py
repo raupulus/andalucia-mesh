@@ -1,5 +1,6 @@
 """Capa de persistencia asíncrona transaccional en PostgreSQL con asyncpg."""
 
+import asyncio
 import json
 import logging
 from collections import deque
@@ -23,39 +24,66 @@ class GestorPersistencia:
         self.pool: asyncpg.Pool | None = None
         self.cola_contingencia: deque[TransicionAlerta] = deque(maxlen=50000)
         self.conectado: bool = False
+        self.migraciones_aplicadas: bool = False
         self.ultimo_error: str | None = None
         self.ultima_conexion: datetime | None = None
 
-    async def conectar(self) -> bool:
-        """Establece el pool de conexiones hacia PostgreSQL."""
+    async def asegurar_migraciones(self) -> None:
+        """Aplica de forma idempotente las migraciones y catálogo si aún no se aplicaron."""
+        if self.migraciones_aplicadas or not self.conectado:
+            return
         try:
-            self.pool = await asyncpg.create_pool(
-                host=self.settings.db_host,
-                port=self.settings.db_port,
-                user=self.settings.db_user,
-                password=self.settings.db_password,
-                database=self.settings.db_name,
-                min_size=2,
-                max_size=10,
-                command_timeout=15.0,
-            )
-            self.conectado = True
-            self.ultima_conexion = datetime.now(UTC)
-            self.ultimo_error = None
-            logger.info(
-                "Conectado a PostgreSQL '%s' en %s:%d",
-                self.settings.db_name,
-                self.settings.db_host,
-                self.settings.db_port,
-            )
-            # Intentar drenar cola de contingencia si tuviera elementos acumulados
-            await self.drenar_contingencia()
-            return True
+            from detector.migraciones import run_migrations
+
+            await run_migrations(self.settings)
+            self.migraciones_aplicadas = True
         except Exception as e:
-            self.conectado = False
-            self.ultimo_error = str(e)
-            logger.warning("No se pudo conectar a PostgreSQL: %s", e)
-            return False
+            logger.error("Error al aplicar migraciones de base de datos: %s", e)
+
+    async def conectar(self, reintentos: int = 1) -> bool:
+        """Establece el pool de conexiones hacia PostgreSQL con backoff exponencial opcional."""
+        intentos_totales = max(1, reintentos)
+        for intento in range(1, intentos_totales + 1):
+            try:
+                self.pool = await asyncpg.create_pool(
+                    host=self.settings.db_host,
+                    port=self.settings.db_port,
+                    user=self.settings.db_user,
+                    password=self.settings.db_password,
+                    database=self.settings.db_name,
+                    min_size=2,
+                    max_size=10,
+                    command_timeout=15.0,
+                )
+                self.conectado = True
+                self.ultima_conexion = datetime.now(UTC)
+                self.ultimo_error = None
+                logger.info(
+                    "Conectado a PostgreSQL '%s' en %s:%d",
+                    self.settings.db_name,
+                    self.settings.db_host,
+                    self.settings.db_port,
+                )
+                await self.asegurar_migraciones()
+                # Intentar drenar cola de contingencia si tuviera elementos acumulados
+                await self.drenar_contingencia()
+                return True
+            except Exception as e:
+                self.conectado = False
+                self.ultimo_error = str(e)
+                if intento < intentos_totales:
+                    espera_s = min(15.0, float(2 ** (intento - 1)))
+                    logger.warning(
+                        "Intento %d/%d de conexión a PostgreSQL fallido (%s); reintentando en %.1fs...",
+                        intento,
+                        intentos_totales,
+                        e,
+                        espera_s,
+                    )
+                    await asyncio.sleep(espera_s)
+                else:
+                    logger.warning("No se pudo conectar a PostgreSQL: %s", e)
+        return False
 
     async def cerrar(self) -> None:
         """Cierra de forma limpia el pool de conexiones."""
@@ -105,14 +133,10 @@ class GestorPersistencia:
 
     async def guardar_transicion(self, t: TransicionAlerta) -> bool:
         """Guarda atómicamente la transición y actualiza la alerta en base de datos."""
-        if not self.pool:
-            self.cola_contingencia.append(t)
-            return False
-
-        if not self.conectado:
+        if not self.pool or not self.conectado:
             await self.verificar_conexion()
 
-        if not self.conectado:
+        if not self.pool or not self.conectado:
             self.cola_contingencia.append(t)
             return False
 

@@ -24,7 +24,9 @@ class ReglaGatewayNoTraffic:
     nombre: ClassVar[str] = "Pasarela sin tráfico LoRa"
     descripcion: ClassVar[str] = "Pasarela conectada pero sin recepciones LoRa durante más de 1 hora (radio sorda)"
     fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
-    afecta_malla: ClassVar[bool] = True
+    afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("bajo",)
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura",)
     suscrita_a: ClassVar[frozenset[str]] = frozenset()  # Evaluación en tick
     Config: ClassVar[type[BaseModel]] = ConfigGatewayNoTraffic
 
@@ -65,8 +67,13 @@ class ReglaGatewayNoTraffic:
 
             # Si la pasarela tampoco ha dado señales de vida por MQTT desde su última recepción LoRa
             # (es decir, está completamente desconectada), la incidencia corresponde a gateway-offline.
+            umbral_offline_s = (
+                ctx.umbrales.config.global_rules.gateway_offline_med_min * 60.0
+                if ctx.umbrales is not None
+                else 900.0
+            )
             silencio_mqtt_s = (ctx.ahora - gw.last_seen_at).total_seconds()
-            if gw.last_seen_at <= gw.last_lora_rx_at and silencio_mqtt_s >= 900:
+            if gw.last_seen_at <= gw.last_lora_rx_at and silencio_mqtt_s >= umbral_offline_s:
                 continue
 
             if silencio_s >= cfg.ventana_s:
@@ -94,8 +101,13 @@ class ReglaGatewayNoTraffic:
         return alertas
 
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
-        """La alerta se resuelve cuando la pasarela vuelve a registrar una recepción LoRa."""
+        """La alerta se resuelve si la pasarela recibe tráfico LoRa o si el silencio es menor al nuevo umbral."""
         gw = ctx.estado.gateways.get(abierta.nodo)
         if gw is None or gw.last_lora_rx_at is None:
             return False
-        return gw.last_lora_rx_at <= abierta.abierta_en
+        if gw.last_lora_rx_at > abierta.abierta_en:
+            return False
+        cfg = self._cfg(ctx)
+        if cfg.ventana_s <= 0:
+            return False
+        return (ctx.ahora - gw.last_lora_rx_at).total_seconds() >= cfg.ventana_s

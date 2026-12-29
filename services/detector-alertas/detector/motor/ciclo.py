@@ -33,6 +33,8 @@ class GestorCicloVida:
         rol: str | None = None,
         is_gateway: bool = False,
         nodo_info: dict[str, Any] | None = None,
+        forzar_actualizacion: bool = False,
+        refrescar_evidencia: bool = True,
     ) -> TransicionAlerta | None:
         """Procesa una alerta devuelta por una regla, determinando si genera una transición."""
         # 1. Comprobar silencios
@@ -149,10 +151,12 @@ class GestorCicloVida:
                 cambio_nodos_20pct = True
 
         tiempo_desde_transicion = (ahora - abierta.ultima_transicion_en).total_seconds()
-        puede_emitir_bajada = tiempo_desde_transicion >= self.general.actualizacion_min * 60
+        puede_emitir_bajada = forzar_actualizacion or (
+            tiempo_desde_transicion >= self.general.actualizacion_min * 60
+        )
 
         if (comp < 0 or cambio_nodos_20pct) and puede_emitir_bajada:
-            # Bajada de riesgo o variación significativa tras intervalo mínimo
+            # Bajada de riesgo o variación significativa tras intervalo mínimo (o recarga de umbrales)
             abierta.riesgo = riesgo
             abierta.tipo = tipo
             abierta.mensaje = alerta.mensaje
@@ -160,7 +164,8 @@ class GestorCicloVida:
             abierta.nodo_info = nodo_info
             abierta.datos = dict(alerta.datos)
             abierta.actualizada_en = ahora
-            abierta.evidencia_en = ahora
+            if refrescar_evidencia:
+                abierta.evidencia_en = ahora
             abierta.ultima_transicion_en = ahora
 
             return TransicionAlerta(
@@ -172,9 +177,10 @@ class GestorCicloVida:
             )
 
         # Refresco silencioso de evidencias en memoria sin transición por el socket
-        abierta.mensaje = alerta.mensaje
-        abierta.datos = dict(alerta.datos)
-        abierta.evidencia_en = ahora
+        if refrescar_evidencia:
+            abierta.mensaje = alerta.mensaje
+            abierta.datos = dict(alerta.datos)
+            abierta.evidencia_en = ahora
         return None
 
     def resolver_alerta(

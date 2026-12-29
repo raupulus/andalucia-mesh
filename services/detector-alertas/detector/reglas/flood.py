@@ -36,6 +36,8 @@ class ReglaFlood:
     descripcion: ClassVar[str] = "Nodo emitiendo tráfico propio por encima de su ritmo normal"
     fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
     afecta_malla: ClassVar[bool] = True
+    riesgos: ClassVar[tuple[str, ...]] = ("medio", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura",)
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"all"})
     Config: ClassVar[type[BaseModel]] = ConfigFlood
 
@@ -69,7 +71,8 @@ class ReglaFlood:
         limite = ctx.ahora - timedelta(minutes=cfg.ventana_min)
         paquetes = len([ts for ts in ctx.nodo.packet_timestamps_10m if ts >= limite])
 
-        ritmo = ctx.bases.ritmo_tipico_nodo(ctx.nodo, ctx.ahora)
+        ritmo_10m = ctx.bases.ritmo_tipico_nodo(ctx.nodo, ctx.ahora)
+        ritmo = ritmo_10m * (max(1, cfg.ventana_min) / 10.0) if ritmo_10m is not None else None
         if ritmo is not None:
             umbral_alto = max(cfg.alto.minimo, int(cfg.alto.factor_ritmo * ritmo))
             umbral_medio = max(cfg.medio.minimo, int(cfg.medio.factor_ritmo * ritmo))
@@ -116,12 +119,17 @@ class ReglaFlood:
         limite = ctx.ahora - timedelta(minutes=cfg.ventana_min)
         paquetes = len([ts for ts in nodo.packet_timestamps_10m if ts >= limite])
 
-        ritmo = ctx.bases.ritmo_tipico_nodo(nodo, ctx.ahora)
+        ritmo_10m = ctx.bases.ritmo_tipico_nodo(nodo, ctx.ahora)
+        ritmo = ritmo_10m * (max(1, cfg.ventana_min) / 10.0) if ritmo_10m is not None else None
         umbral_medio = (
             max(cfg.medio.minimo, int(cfg.medio.factor_ritmo * ritmo))
             if ritmo is not None
             else cfg.medio.minimo
         )
+
+        # Si el operador elevó el umbral por encima del pico que abrió la alerta y del conteo actual, resolver ya
+        if "paquetes" in abierta.datos and int(abierta.datos["paquetes"]) < umbral_medio and paquetes < umbral_medio:
+            return False
 
         return not (
             paquetes < umbral_medio

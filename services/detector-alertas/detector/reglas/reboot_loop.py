@@ -30,6 +30,8 @@ class ReglaRebootLoop:
     descripcion: ClassVar[str] = "Detección de reinicios continuos (3 en 5 min medio, ≥ 5 en 10 min alerta roja)"
     fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
     afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("medio", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura", "clientes")
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"telemetry", "nodeinfo"})
     Config: ClassVar[type[BaseModel]] = ConfigRebootLoop
 
@@ -126,18 +128,33 @@ class ReglaRebootLoop:
         return []
 
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
-        """Determina si la alerta sigue activa o si han pasado 30 min sin reinicios."""
+        """Determina si la alerta sigue activa o si han pasado resolver_min sin reinicios."""
         nodo = ctx.estado.nodes.get(abierta.nodo)
         if nodo is None:
             return True
+
+        gestor = ctx.umbrales or GestorUmbrales()
+        es_infra = ctx.es_infraestructura(nodo.node_id)
+        rol = "ROUTER" if es_infra else nodo.role
+        umbrales_grupo = gestor.obtener_grupo(rol)
 
         if ctx.umbrales is not None:
             g = ctx.umbrales.config.global_rules
             resolver_min = g.reboot_loop_resolve_min
             uptime_arranque_s = g.reboot_loop_boot_uptime_s
+            umbral_medio = umbrales_grupo.reboot_loop_count_5m
         else:
             resolver_min = self.config.resolver_min
             uptime_arranque_s = self.config.uptime_arranque_s
+            umbral_medio = self.config.umbral_medio
+
+        reinicios_60m = len([r for r in nodo.reboots_24h if r >= ctx.ahora - timedelta(minutes=60)])
+        if (
+            "eventos" in abierta.datos
+            and int(abierta.datos["eventos"]) < umbral_medio
+            and reinicios_60m < umbral_medio
+        ):
+            return False
 
         limite_resolucion = ctx.ahora - timedelta(minutes=resolver_min)
         reinicios_en_ventana = [r for r in nodo.reboots_24h if r >= limite_resolucion]

@@ -26,8 +26,10 @@ class ReglaTelemetryBurst:
     id: ClassVar[str] = "telemetry-burst"
     nombre: ClassVar[str] = "Ráfaga de telemetría"
     descripcion: ClassVar[str] = "Emisiones repetidas de telemetría o nodeinfo (≥ 2 en 1 min bajo, > 50/h alto)"
-    fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
+    fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
     afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("bajo", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura", "clientes")
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"telemetry", "nodeinfo", "position"})
     Config: ClassVar[type[BaseModel]] = ConfigTelemetryBurst
 
@@ -101,11 +103,21 @@ class ReglaTelemetryBurst:
         return []
 
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
-        """Determina si la alerta sigue activa o si el ritmo se ha normalizado."""
+        """Determina si la alerta sigue activa o si el ritmo se ha normalizado (o se elevó el umbral)."""
         nodo = ctx.estado.nodes.get(abierta.nodo)
         if nodo is None:
             return True
 
-        limite = ctx.ahora - timedelta(minutes=self._cfg(ctx).resolver_min)
+        cfg = self._cfg(ctx)
+        c1m = len([t for t, _ in nodo.telemetry_emissions_1h if t >= ctx.ahora - timedelta(seconds=cfg.ventana_1m_s)])
+        c1h = len([t for t, _ in nodo.telemetry_emissions_1h if t >= ctx.ahora - timedelta(seconds=cfg.ventana_1h_s)])
+        if (
+            "emisiones_1m" in abierta.datos
+            and max(c1m, int(abierta.datos.get("emisiones_1m", 0))) < cfg.umbral_1m_bajo
+            and max(c1h, int(abierta.datos.get("emisiones_1h", 0))) <= cfg.umbral_1h_alto
+        ):
+            return False
+
+        limite = ctx.ahora - timedelta(minutes=cfg.resolver_min)
         recientes = [t for t, _ in nodo.telemetry_emissions_1h if t >= limite]
         return len(recientes) > 2

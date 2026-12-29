@@ -62,6 +62,8 @@ class ReglaConfigIntervals:
     )
     fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
     afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("bajo", "medio")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura", "clientes")
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"telemetry", "nodeinfo", "position"})
     Config: ClassVar[type[BaseModel]] = ConfigIntervals
 

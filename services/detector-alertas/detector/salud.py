@@ -61,10 +61,10 @@ class ServidorSalud:
         ahora = datetime.now(UTC)
         uptime = int((ahora - self.inicio_at).total_seconds())
 
-        # Contadores de alertas abiertas
+        # Contadores de alertas abiertas alineados con clasificacion.yaml
         abiertas = self.motor.ciclo.alertas_abiertas
-        por_riesgo: dict[str, int] = {"critico": 0, "alto": 0, "medio": 0, "bajo": 0, "info": 0}
-        por_tipo: dict[str, int] = {"infraestructura": 0, "usuario": 0}
+        por_riesgo: dict[str, int] = {"alto": 0, "medio": 0, "bajo": 0}
+        por_tipo: dict[str, int] = {"infraestructura": 0, "clientes": 0}
         for a in abiertas.values():
             por_riesgo[a.riesgo] = por_riesgo.get(a.riesgo, 0) + 1
             por_tipo[a.tipo] = por_tipo.get(a.tipo, 0) + 1
@@ -120,7 +120,7 @@ class ServidorSalud:
             },
             "umbrales": {
                 "version": self.motor.umbrales.version,
-                "ultima_recarga": self.motor.umbrales.ultima_recarga.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "ultima_recarga": self.motor.umbrales.ultima_recarga_en.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "routers_coordinados": len(self.motor.umbrales.routers_coordinados),
             },
         }
@@ -146,12 +146,12 @@ class ServidorSalud:
 
         try:
             version = self.motor.umbrales.actualizar_desde_dict(datos)
-            transiciones_cierre = self.motor.resolver_reglas_deshabilitadas(self.motor.umbrales.ultima_recarga)
-            for t in transiciones_cierre:
+            transiciones_reeval = self.motor.reevaluar_alertas_abiertas(self.motor.umbrales.ultima_recarga_en)
+            for t in transiciones_reeval:
                 await self.persistencia.guardar_transicion(t)
                 self.socket_alertas.emitir_transicion(t)
 
-            # Persistir en PostgreSQL snm_detector para tolerancia a reinicios
+            # Persistir en PostgreSQL snm_detector con el timestamp exacto de versión del Portal
             fuente_umbrales = datos.get("umbrales", datos)
             if isinstance(fuente_umbrales, dict) and self.persistencia.conectado:
                 try:
@@ -170,6 +170,12 @@ class ServidorSalud:
                     )
                 except Exception as e_rtr:
                     logger.warning("No se pudieron persistir los routers coordinados en DB tras recarga HTTP: %s", e_rtr)
+
+            pool_db = getattr(self.persistencia, "pool", None)
+            if self.persistencia.conectado and pool_db:
+                from detector.migraciones import actualizar_estado_catalogo
+
+                await actualizar_estado_catalogo(pool_db, self.settings, self.motor.umbrales)
 
             return web.json_response({
                 "status": "reloaded",

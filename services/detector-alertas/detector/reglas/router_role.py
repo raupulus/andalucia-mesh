@@ -21,8 +21,10 @@ class ReglaRouterRole:
     id: ClassVar[str] = "router-role"
     nombre: ClassVar[str] = "Router no coordinado"
     descripcion: ClassVar[str] = "Nodo con rol ROUTER en Andalucía sin coordinación previa con la comunidad"
-    fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
+    fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
     afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("medio",)
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura",)
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"nodeinfo", "telemetry"})
     Config: ClassVar[type[BaseModel]] = ConfigRouterRole
 
@@ -55,6 +57,15 @@ class ReglaRouterRole:
             return []
 
         coordinados = self._obtener_coordinados(ctx)
+        # Evitar falsos positivos en el arranque del demonio antes de la primera sincronización con el Portal
+        if (
+            not coordinados
+            and ctx.umbrales is not None
+            and ctx.umbrales.esperando_sincronizacion_inicial
+            and (ctx.ahora - ctx.estado.started_at).total_seconds() < 120
+        ):
+            return []
+
         nodo_id_norm = f"!{ctx.nodo.node_id.strip().lstrip('!').lower()}"
         if nodo_id_norm in coordinados:
             return []

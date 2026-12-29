@@ -1,4 +1,7 @@
-"""Paquete de reglas de supervisión del Detector de Alertas."""
+"""Paquete de reglas de supervisión del Detector de Alertas con autodescubrimiento."""
+
+import importlib
+import pkgutil
 
 from detector.reglas.airtime_high import ReglaAirtimeHigh
 from detector.reglas.asymmetric_link import ReglaAsymmetricLink
@@ -24,6 +27,16 @@ from detector.reglas.sunset_battery import ReglaSunsetBattery
 from detector.reglas.telemetry_burst import ReglaTelemetryBurst
 from detector.reglas.text_flood import ReglaTextFlood
 from detector.reglas.traceroute_flood import ReglaTracerouteFlood
+
+
+def _autodescubrir_reglas() -> None:
+    """Importa dinámicamente cualquier submódulo en detector/reglas/ para ejecutar @registrar (TR-07)."""
+    for mod_info in pkgutil.iter_modules(__path__):
+        if not mod_info.name.startswith("_"):
+            importlib.import_module(f"{__name__}.{mod_info.name}")
+
+
+_autodescubrir_reglas()
 
 __all__ = [
     "ReglaAirtimeHigh",

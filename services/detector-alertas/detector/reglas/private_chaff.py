@@ -27,8 +27,10 @@ class ReglaPrivateChaff:
     id: ClassVar[str] = "private-chaff"
     nombre: ClassVar[str] = "Tráfico cifrado privado en malla pública"
     descripcion: ClassVar[str] = "Paquetes privados o de sensores saturando repetidamente la red LoRa pública"
-    fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
-    afecta_malla: ClassVar[bool] = True
+    fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
+    afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("medio", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura", "clientes")
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"other"})
     Config: ClassVar[type[BaseModel]] = ConfigPrivateChaff
 
@@ -91,11 +93,22 @@ class ReglaPrivateChaff:
         return []
 
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
-        """Determina si la alerta sigue activa o si el tráfico privado ha cesado."""
+        """Determina si la alerta sigue activa o si el tráfico privado ha cesado (o se relajó el umbral)."""
         nodo = ctx.estado.nodes.get(abierta.nodo)
         if nodo is None:
             return True
 
-        limite = ctx.ahora - timedelta(minutes=self._cfg(ctx).resolver_min)
+        cfg = self._cfg(ctx)
+        c10 = len([t for t in nodo.private_chaff_1h if t >= ctx.ahora - timedelta(minutes=cfg.ventana_10m_min)])
+        c1h = len([t for t in nodo.private_chaff_1h if t >= ctx.ahora - timedelta(minutes=cfg.ventana_1h_min)])
+        if (
+            "paquetes_1h" in abierta.datos
+            and max(c10, int(abierta.datos.get("paquetes_10m", 0))) <= cfg.umbral_10m_medio
+            and max(c1h, int(abierta.datos.get("paquetes_1h", 0))) <= cfg.umbral_1h_medio
+            and max(c1h, int(abierta.datos.get("paquetes_1h", 0))) <= cfg.umbral_1h_alto
+        ):
+            return False
+
+        limite = ctx.ahora - timedelta(minutes=cfg.resolver_min)
         recientes = [t for t in nodo.private_chaff_1h if t >= limite]
         return len(recientes) > 5

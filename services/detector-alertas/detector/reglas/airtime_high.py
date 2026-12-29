@@ -28,7 +28,9 @@ class ReglaAirtimeHigh:
         "Tiempo de aire propio por encima de límites operativos (bajo > 4 %, medio > 6 %, alto > 8 %)"
     )
     fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
-    afecta_malla: ClassVar[bool] = True
+    afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("bajo", "medio", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura", "clientes")
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"telemetry"})
     Config: ClassVar[type[BaseModel]] = ConfigAirtimeHigh
 
@@ -104,6 +106,7 @@ class ReglaAirtimeHigh:
         if nodo is None:
             return False
 
+        cfg = self._cfg(ctx)
         if isinstance(ctx.evento, PaqueteDecodificado) and ctx.evento.from_node_id == abierta.nodo:
             payload = ctx.evento.payload or {}
             dm = payload.get("device_metrics") or {}
@@ -111,10 +114,20 @@ class ReglaAirtimeHigh:
             air_val_raw = dm.get("air_util_tx") if dm.get("air_util_tx") is not None else ls.get("air_util_tx")
             if air_val_raw is not None:
                 try:
-                    if float(air_val_raw) <= self._cfg(ctx).resolver:
+                    if float(air_val_raw) <= cfg.resolver:
                         return False
                 except (ValueError, TypeError):
                     pass
+
+        # Evaluar también en Tick o tras recargar umbrales usando la última lectura conocida
+        ultimo_air = nodo.last_air_util_tx
+        if ultimo_air is None and "air_util_tx" in abierta.datos:
+            try:
+                ultimo_air = float(abierta.datos["air_util_tx"])
+            except (ValueError, TypeError):
+                ultimo_air = None
+        if ultimo_air is not None and ultimo_air <= cfg.resolver:
+            return False
 
         # Si han pasado más de 60 minutos sin nuevas muestras por encima del umbral, se resuelve
         return (ctx.ahora - abierta.actualizada_en).total_seconds() <= 3600

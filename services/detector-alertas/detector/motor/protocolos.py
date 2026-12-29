@@ -142,6 +142,8 @@ class Regla(Protocol):
     descripcion: ClassVar[str]
     fase: ClassVar[Literal["mvp", "ampliacion"]]
     afecta_malla: ClassVar[bool]
+    riesgos: ClassVar[tuple[str, ...]]
+    tipos: ClassVar[tuple[str, ...]]
     suscrita_a: ClassVar[frozenset[str]]
     Config: ClassVar[type[BaseModel]]
 
@@ -152,6 +154,11 @@ class Regla(Protocol):
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
         """Determina si una alerta previamente abierta debe seguir activa o resolverse."""
         ...
+
+
+def regla_toggle_attr(rule_id: str) -> str:
+    """Devuelve el nombre canónico del atributo booleano (<regla>_enabled) en UmbralesGlobal."""
+    return f"{rule_id.replace('-', '_')}_enabled"
 
 
 # Registro dinámico de clases de reglas decoradas con @registrar

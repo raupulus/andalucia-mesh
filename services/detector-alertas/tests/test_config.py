@@ -79,19 +79,26 @@ def test_paquete_decodificado_parsing() -> None:
 
 
 def test_catalogo_reglas_meta() -> None:
-    """Verifica que las 7 reglas MVP y las 25 de ampliación están catalogadas."""
-    assert len(METADATOS_REGLAS) == 32
+    """Verifica que todas las reglas activas y futuras están catalogadas sin omisiones."""
+    from detector.motor.protocolos import REGISTRO_REGLAS
+    from detector.reglas_meta import REGLAS_FUTURAS_INACTIVAS
+
+    assert len(METADATOS_REGLAS) == len(REGISTRO_REGLAS) + len(REGLAS_FUTURAS_INACTIVAS)
+    assert "client-base-fw" in METADATOS_REGLAS
+    assert "config-intervals" in METADATOS_REGLAS
 
     mvp_rules = [r for r, m in METADATOS_REGLAS.items() if m["fase"] == "mvp"]
     assert len(mvp_rules) == 7
-    assert "reboot-loop" in mvp_rules
-    assert "battery-low" in mvp_rules
-    assert "infra-silent" in mvp_rules
-    assert "gateway-offline" in mvp_rules
-    assert "flood" in mvp_rules
-    assert "rafaga-masiva" in mvp_rules
-    assert "hops-high" in mvp_rules
+    assert set(mvp_rules) == {
+        "reboot-loop",
+        "battery-low",
+        "infra-silent",
+        "gateway-offline",
+        "flood",
+        "rafaga-masiva",
+        "hops-high",
+    }
 
     ampliacion_rules = [r for r, m in METADATOS_REGLAS.items() if m["fase"] == "ampliacion"]
-    assert len(ampliacion_rules) == 25
+    assert len(ampliacion_rules) == len(METADATOS_REGLAS) - 7
 

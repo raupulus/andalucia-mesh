@@ -27,6 +27,8 @@ class ReglaHopsHigh:
     descripcion: ClassVar[str] = "Nodo originando paquetes con hop_start superior a lo recomendado para su rol"
     fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
     afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("bajo", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura", "clientes")
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"all"})
     Config: ClassVar[type[BaseModel]] = ConfigHopsHigh
 
@@ -77,21 +79,33 @@ class ReglaHopsHigh:
         ]
 
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
-        """La alerta se resuelve cuando el nodo emite 2 paquetes seguidos dentro de los límites válidos."""
+        """La alerta se resuelve tras N paquetes válidos consecutivos o si el umbral subió por encima de lo observado."""
         nodo = ctx.estado.nodes.get(abierta.nodo)
+        if nodo is None:
+            return True
+
         resolver_paq = (
             max(1, ctx.umbrales.config.global_rules.hops_high_resolve_packets)
             if ctx.umbrales is not None
             else self.config.resolver_paquetes
         )
-        if nodo is None or len(nodo.hop_starts) < resolver_paq:
-            return True
 
         gestor = ctx.umbrales or GestorUmbrales()
         es_infra = ctx.es_infraestructura(nodo.node_id)
         rol = "ROUTER" if es_infra else nodo.role
         umbrales_grupo = gestor.obtener_grupo(rol)
         umbral_aviso = umbrales_grupo.hop_limit_warning
+
+        # Si todos los paquetes registrados (y el hop_start que disparó la alerta) ya son inferiores al nuevo umbral
+        if (
+            "hop_start" in abierta.datos
+            and int(abierta.datos["hop_start"]) < umbral_aviso
+            and all(h < umbral_aviso for h in nodo.hop_starts)
+        ):
+            return False
+
+        if len(nodo.hop_starts) < resolver_paq:
+            return True
 
         ultimos_saltos = list(nodo.hop_starts)[-resolver_paq:]
         return not all(h < umbral_aviso for h in ultimos_saltos)

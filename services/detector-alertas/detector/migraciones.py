@@ -9,13 +9,17 @@ import asyncpg
 import yaml
 
 from detector.config import Settings
+from detector.motor.umbrales import GestorUmbrales
 
 logger = logging.getLogger(__name__)
 
 ADVISORY_LOCK_ID = 84729104  # Bloqueo consultivo único para migraciones de detector-alertas
 
 
-async def run_migrations(settings: Settings) -> None:
+async def run_migrations(
+    settings: Settings,
+    umbrales: GestorUmbrales | None = None,
+) -> None:
     """Aplica las migraciones pendientes en PostgreSQL bajo un bloqueo consultivo."""
     logger.info("Iniciando comprobación de migraciones de base de datos...")
 
@@ -73,8 +77,22 @@ async def run_migrations(settings: Settings) -> None:
             else:
                 logger.debug("Migración %s ya aplicada previamente.", sql_file.name)
 
-        # 5. Sincronizar catálogo
-        await sync_catalogo(conn, settings)
+        # 5. Reasegurar permisos de solo lectura sobre las vistas contrato (idempotente)
+        await conn.execute(
+            """
+            DO $$
+            BEGIN
+                IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'portal_lector_alertas') THEN
+                    GRANT USAGE ON SCHEMA public TO portal_lector_alertas;
+                    GRANT SELECT ON api_alertas, api_alertas_transiciones, api_alertas_resumen,
+                                    api_nodos_en_riesgo, api_catalogo TO portal_lector_alertas;
+                END IF;
+            END $$;
+            """
+        )
+
+        # 6. Sincronizar catálogo
+        await sync_catalogo(conn, settings, umbrales=umbrales)
 
     finally:
         with contextlib.suppress(Exception):
@@ -82,8 +100,12 @@ async def run_migrations(settings: Settings) -> None:
         await conn.close()
 
 
-async def sync_catalogo(conn: asyncpg.Connection, settings: Settings) -> None:
-    """Sincroniza la tabla catalogo con clasificacion.yaml y reglas.yaml."""
+async def sync_catalogo(
+    conn: asyncpg.Connection,
+    settings: Settings,
+    umbrales: GestorUmbrales | None = None,
+) -> None:
+    """Sincroniza la tabla catalogo con clasificacion.yaml, reglas.yaml y los interruptores activos."""
     clasif_path = settings.resolve_clasificacion_path()
     reglas_path = settings.resolve_reglas_path()
 
@@ -131,12 +153,14 @@ async def sync_catalogo(conn: asyncpg.Connection, settings: Settings) -> None:
                 t.get("descripcion", ""),
             )
 
-        # 3. Metadatos fijos de reglas del catálogo oficial
-        from detector.reglas_meta import METADATOS_REGLAS
+        # 3. Metadatos de reglas generados desde REGISTRO_REGLAS + futuras
+        from detector.reglas_meta import construir_metadatos_reglas
 
-        for orden, (rule_id, meta) in enumerate(METADATOS_REGLAS.items(), start=1):
+        for orden, (rule_id, meta) in enumerate(construir_metadatos_reglas().items(), start=1):
             rule_cfg = reglas_data.get(rule_id, {})
-            is_active = rule_cfg.get("activa", False)
+            activa_yaml = bool(rule_cfg.get("activa", False))
+            activa_dinamica = umbrales.regla_activa(rule_id) if umbrales is not None else True
+            is_active = activa_yaml and activa_dinamica
 
             await conn.execute(
                 """
@@ -156,3 +180,18 @@ async def sync_catalogo(conn: asyncpg.Connection, settings: Settings) -> None:
             )
 
     logger.info("Sincronización de catálogo completada exitosamente.")
+
+
+async def actualizar_estado_catalogo(
+    pool: asyncpg.Pool | None,
+    settings: Settings,
+    umbrales: GestorUmbrales,
+) -> None:
+    """Actualiza en caliente la columna 'activa' de la tabla catalogo tras cambiar umbrales."""
+    if not pool:
+        return
+    try:
+        async with pool.acquire() as conn:
+            await sync_catalogo(conn, settings, umbrales=umbrales)
+    except Exception as e:
+        logger.warning("No se pudo actualizar la tabla catalogo tras recargar umbrales: %s", e)

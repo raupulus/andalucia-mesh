@@ -28,8 +28,10 @@ class ReglaPositionFlood:
     id: ClassVar[str] = "position-flood"
     nombre: ClassVar[str] = "Posicionamiento hiperactivo"
     descripcion: ClassVar[str] = "Cadencia excesiva de balizas de posición (≥ 4 en 5m bajo, ≥ 8 en 10m medio, ≥ 20 en 15m alto)"
-    fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
+    fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
     afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("bajo", "medio", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura", "clientes")
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"position"})
     Config: ClassVar[type[BaseModel]] = ConfigPositionFlood
 
@@ -100,11 +102,23 @@ class ReglaPositionFlood:
         return []
 
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
-        """Determina si la alerta sigue activa o si se ha reducido el ritmo de balizas."""
+        """Determina si la alerta sigue activa o si se ha reducido el ritmo de balizas (o subido el umbral)."""
         nodo = ctx.estado.nodes.get(abierta.nodo)
         if nodo is None:
             return True
 
-        limite = ctx.ahora - timedelta(minutes=self._cfg(ctx).resolver_min)
+        cfg = self._cfg(ctx)
+        c5_actual = len([t for t in nodo.position_timestamps_1h if t >= ctx.ahora - timedelta(minutes=cfg.ventana_5m_min)])
+        c10_actual = len([t for t in nodo.position_timestamps_1h if t >= ctx.ahora - timedelta(minutes=cfg.ventana_10m_min)])
+        c15_actual = len([t for t in nodo.position_timestamps_1h if t >= ctx.ahora - timedelta(minutes=cfg.ventana_15m_min)])
+        if (
+            "posiciones_5m" in abierta.datos
+            and max(c5_actual, int(abierta.datos.get("posiciones_5m", 0))) < cfg.umbral_5m_bajo
+            and max(c10_actual, int(abierta.datos.get("posiciones_10m", 0))) < cfg.umbral_10m_medio
+            and max(c15_actual, int(abierta.datos.get("posiciones_15m", 0))) < cfg.umbral_15m_alto
+        ):
+            return False
+
+        limite = ctx.ahora - timedelta(minutes=cfg.resolver_min)
         recientes = [t for t in nodo.position_timestamps_1h if t >= limite]
         return len(recientes) > 1

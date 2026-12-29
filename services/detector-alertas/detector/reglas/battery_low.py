@@ -31,6 +31,8 @@ class ReglaBatteryLow:
     descripcion: ClassVar[str] = "Nivel de batería crítico confirmado en 2 muestras consecutivas"
     fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
     afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("bajo", "medio", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura", "clientes")
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"telemetry"})
     Config: ClassVar[type[BaseModel]] = ConfigBatteryLow
 

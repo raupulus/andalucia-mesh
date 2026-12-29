@@ -27,22 +27,17 @@ async def ejecutar_servicio(settings: Settings) -> None:
     """Ejecuta el demonio del Detector de Alertas en producción."""
     logger.info("Iniciando servicio Detector de Alertas (Andalucía Mesh)...")
 
-    # 1. Capa de persistencia en PostgreSQL
+    # 1. Capa de persistencia en PostgreSQL (con reintentos de arranque)
     persistencia = GestorPersistencia(settings)
-    await persistencia.conectar()
+    await persistencia.conectar(reintentos=5)
 
-    if persistencia.conectado:
-        try:
-            from detector.migraciones import run_migrations
-            await run_migrations(settings)
-        except Exception as e:
-            logger.error("Error al aplicar migraciones de base de datos: %s", e)
-
-    # 2. Inicialización del motor de alertas
+    # 2. Inicialización del motor de alertas (con ventana de gracia inicial para router-role)
     motor = MotorAlertas(settings=settings)
     motor.inicializar()
+    motor.umbrales.esperando_sincronizacion_inicial = True
 
-    # 3. Restaurar último snapshot si existe en DB
+    # 3. Restaurar último snapshot y umbrales si existe conexión a DB
+    transiciones_iniciales: list[TransicionAlerta] = []
     if persistencia.conectado and persistencia.pool:
         async with persistencia.pool.acquire() as conn:
             estado_previo = await GestorInstantaneas.restaurar_desde_db(conn)
@@ -50,12 +45,21 @@ async def ejecutar_servicio(settings: Settings) -> None:
                 motor.estado = estado_previo
                 logger.info("Estado previo restaurado exitosamente en el motor.")
             await GestorInstantaneas.restaurar_ciclo_desde_db(conn, motor.ciclo)
-        await motor.umbrales.verificar_y_recargar_db(persistencia.pool)
-        await motor.umbrales.verificar_y_recargar_routers_db(persistencia.pool)
+        recargado_u = await motor.umbrales.verificar_y_recargar_db(persistencia.pool)
+        recargado_r = await motor.umbrales.verificar_y_recargar_routers_db(persistencia.pool)
+        if recargado_u or recargado_r:
+            from detector.migraciones import actualizar_estado_catalogo
+
+            await actualizar_estado_catalogo(persistencia.pool, settings, motor.umbrales)
+            transiciones_iniciales = motor.reevaluar_alertas_abiertas()
 
     # 4. Servidor de Socket UNIX de salida
     socket_alertas = ServidorSocketAlertas(settings, persistencia)
     await socket_alertas.iniciar()
+
+    for t_ini in transiciones_iniciales:
+        await persistencia.guardar_transicion(t_ini)
+        socket_alertas.emitir_transicion(t_ini)
 
     # 5. Entrada MQTT
     entrada = EntradaMQTT(settings)
@@ -115,14 +119,23 @@ async def ejecutar_servicio(settings: Settings) -> None:
 
     tarea_snapshots = asyncio.create_task(bucle_snapshots())
 
-    # Bucle periódico de sondeo de umbrales como mecanismo de seguridad (cada 60s)
+    # Bucle periódico de sondeo de umbrales y reconexión a PostgreSQL (cada 60s)
     async def bucle_sondeo_umbrales() -> None:
         while not detenido.is_set():
             try:
                 await asyncio.sleep(60)
+                if not persistencia.conectado or not persistencia.pool:
+                    await persistencia.verificar_conexion()
                 if persistencia.conectado and persistencia.pool:
-                    await motor.umbrales.verificar_y_recargar_db(persistencia.pool)
-                    await motor.umbrales.verificar_y_recargar_routers_db(persistencia.pool)
+                    cambio_u = await motor.umbrales.verificar_y_recargar_db(persistencia.pool)
+                    cambio_r = await motor.umbrales.verificar_y_recargar_routers_db(persistencia.pool)
+                    if cambio_u or cambio_r:
+                        from detector.migraciones import actualizar_estado_catalogo
+
+                        await actualizar_estado_catalogo(persistencia.pool, settings, motor.umbrales)
+                        for t_rev in motor.reevaluar_alertas_abiertas():
+                            await persistencia.guardar_transicion(t_rev)
+                            socket_alertas.emitir_transicion(t_rev)
             except asyncio.CancelledError:
                 break
             except Exception as e:

@@ -152,7 +152,11 @@ class ServidorSocketAlertas:
                 max_pendientes=self.settings.cliente_max_pendientes,
             )
 
-            # 2. Reenvío histórico si solicita parámetro 'desde'
+            # 2. Registrar cliente antes del reenvío para no perder transiciones concurrentes
+            # (los consumidores deduplican por transicion_id con ON CONFLICT DO NOTHING)
+            self.clientes.add(cli)
+
+            # 3. Reenvío histórico si solicita parámetro 'desde'
             if desde_ulid and isinstance(desde_ulid, str):
                 transiciones = await self.persistencia.obtener_transiciones_reenvio(
                     desde=desde_ulid,
@@ -170,9 +174,6 @@ class ServidorSocketAlertas:
                     writer.write(linea_bytes)
                     cli.mensajes_enviados += 1
                 await writer.drain()
-
-            # 3. Registrar cliente para recibir emisión en directo
-            self.clientes.add(cli)
 
             # 4. Tarea lectora (para detectar cierre remoto) y tarea escritora (drena cola)
             async def lector() -> None:

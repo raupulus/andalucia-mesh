@@ -28,7 +28,9 @@ class ReglaRouterMoving:
     nombre: ClassVar[str] = "Repetidor en movimiento físico"
     descripcion: ClassVar[str] = "Router o repetidor con desplazamiento mayor a 5 km en 24 horas"
     fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
-    afecta_malla: ClassVar[bool] = True
+    afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("alto",)
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura",)
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"position"})
     Config: ClassVar[type[BaseModel]] = ConfigRouterMoving
 

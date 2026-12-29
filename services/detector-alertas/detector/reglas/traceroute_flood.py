@@ -25,8 +25,10 @@ class ReglaTracerouteFlood:
     id: ClassVar[str] = "traceroute-flood"
     nombre: ClassVar[str] = "Abuso de traceroutes"
     descripcion: ClassVar[str] = "Emisión excesiva de traceroutes en 30 min (10-19 medio, ≥ 20 alto)"
-    fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
+    fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
     afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("medio", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura", "clientes")
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"traceroute"})
     Config: ClassVar[type[BaseModel]] = ConfigTracerouteFlood
 
@@ -82,11 +84,19 @@ class ReglaTracerouteFlood:
         return []
 
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
-        """Determina si la alerta sigue activa o si han pasado 30 min sin traceroutes."""
+        """Determina si la alerta sigue activa o si han pasado resolver_min sin traceroutes (o subió el umbral)."""
         nodo = ctx.estado.nodes.get(abierta.nodo)
         if nodo is None:
             return True
 
-        limite = ctx.ahora - timedelta(minutes=self._cfg(ctx).resolver_min)
+        cfg = self._cfg(ctx)
+        c_actual = len([t for t in nodo.traceroute_timestamps_1h if t >= ctx.ahora - timedelta(minutes=cfg.ventana_min)])
+        if (
+            "traceroutes_30m" in abierta.datos
+            and max(c_actual, int(abierta.datos["traceroutes_30m"])) < cfg.umbral_medio
+        ):
+            return False
+
+        limite = ctx.ahora - timedelta(minutes=cfg.resolver_min)
         recientes = [t for t in nodo.traceroute_timestamps_1h if t >= limite]
         return len(recientes) > 0

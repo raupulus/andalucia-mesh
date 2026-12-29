@@ -56,7 +56,9 @@ class ReglaKeySecurity:
         "Detección de claves públicas de baja entropía, defectuosas o sustituciones imprevistas"
     )
     fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
-    afecta_malla: ClassVar[bool] = True
+    afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("medio", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura", "clientes")
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"nodeinfo", "telemetry", "position", "all"})
     Config: ClassVar[type[BaseModel]] = ConfigKeySecurity
 

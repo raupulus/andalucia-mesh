@@ -28,8 +28,10 @@ class ReglaSunsetBattery:
     id: ClassVar[str] = "sunset-battery"
     nombre: ClassVar[str] = "Batería crítica al anochecer"
     descripcion: ClassVar[str] = "Router solar con batería < 60% a las 20:00 h peninsulares sin carga nocturna"
-    fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
+    fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
     afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("medio", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura",)
     suscrita_a: ClassVar[frozenset[str]] = frozenset()  # Evaluación en tick
     Config: ClassVar[type[BaseModel]] = ConfigSunsetBattery
 
@@ -134,9 +136,18 @@ class ReglaSunsetBattery:
         if ctx.umbrales is not None:
             gestor = ctx.umbrales
             umbrales_rtr = gestor.obtener_grupo("ROUTER")
+            min_sunset = umbrales_rtr.sunset_battery_min_pct
+            if min_sunset <= 0:
+                return False
+            if (
+                "bateria" in abierta.datos
+                and float(abierta.datos["bateria"]) >= min_sunset
+                and ult_bat >= min_sunset
+            ):
+                return False
             umbral_resolucion = max(
                 umbrales_rtr.battery_resolution_pct,
-                umbrales_rtr.sunset_battery_min_pct,
+                min_sunset,
             )
             if umbral_resolucion <= 0:
                 umbral_resolucion = float(self.config.resolver)

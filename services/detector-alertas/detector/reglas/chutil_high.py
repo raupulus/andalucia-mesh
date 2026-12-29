@@ -26,8 +26,10 @@ class ReglaChutilHigh:
     id: ClassVar[str] = "chutil-high"
     nombre: ClassVar[str] = "Canal saturado"
     descripcion: ClassVar[str] = "Ocupación de canal LoRa excesiva (> 20% bajo, > 30% medio, > 40% alto)"
-    fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
+    fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
     afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("bajo", "medio", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura", "clientes")
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"telemetry"})
     Config: ClassVar[type[BaseModel]] = ConfigChutilHigh
 

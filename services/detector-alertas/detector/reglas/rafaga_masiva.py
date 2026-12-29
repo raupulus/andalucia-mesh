@@ -26,6 +26,8 @@ class ReglaRafagaMasiva:
     descripcion: ClassVar[str] = "Múltiples nodos emitiendo de forma sincronizada en la malla"
     fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
     afecta_malla: ClassVar[bool] = True
+    riesgos: ClassVar[tuple[str, ...]] = ("alto",)
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura",)
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"all"})
     Config: ClassVar[type[BaseModel]] = ConfigRafagaMasiva
 
@@ -80,13 +82,19 @@ class ReglaRafagaMasiva:
         return []
 
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
-        """La alerta se resuelve tras resolver_min bajo el umbral de nodos simultáneos."""
+        """La alerta se resuelve tras resolver_min bajo el umbral de nodos simultáneos (o al elevar el mínimo)."""
         cfg = self._cfg(ctx)
         total_nodos, _ = ctx.bases.actividad_malla_reciente(
             ctx.estado,
             ctx.ahora,
             ventana_s=cfg.ventana_s,
         )
+        if (
+            "nodos_total" in abierta.datos
+            and int(abierta.datos["nodos_total"]) < cfg.nodos_minimos
+            and total_nodos < cfg.nodos_minimos
+        ):
+            return False
 
         return not (
             total_nodos < cfg.nodos_minimos

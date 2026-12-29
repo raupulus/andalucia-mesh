@@ -31,7 +31,9 @@ class ReglaAsymmetricLink:
         "Diferencia de SNR > 6 dB en ambos sentidos entre CLIENT, CLIENT_BASE y ROUTER"
     )
     fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
-    afecta_malla: ClassVar[bool] = True
+    afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("medio",)
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura",)
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"routing", "all"})
     Config: ClassVar[type[BaseModel]] = ConfigAsymmetricLink
 

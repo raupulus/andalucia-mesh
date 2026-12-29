@@ -32,6 +32,8 @@ class ReglaGatewayOffline:
     descripcion: ClassVar[str] = "Pasarela que deja de publicar recepciones en el broker MQTT"
     fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
     afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("medio", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura",)
     suscrita_a: ClassVar[frozenset[str]] = frozenset()  # Evaluación en tick
     Config: ClassVar[type[BaseModel]] = ConfigGatewayOffline
 
@@ -111,8 +113,21 @@ class ReglaGatewayOffline:
         return alertas
 
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
-        """La alerta se resuelve cuando el gateway vuelve a subir una recepción al broker."""
+        """La alerta se resuelve cuando el gateway publica de nuevo o si se relaja el umbral por encima del silencio."""
         gw = ctx.estado.gateways.get(abierta.nodo)
         if gw is None:
             return False
-        return gw.last_seen_at <= abierta.abierta_en
+        if gw.last_seen_at > abierta.abierta_en:
+            return False
+
+        cfg = self._cfg(ctx)
+        inicio_silencio = max(gw.last_seen_at, ctx.estado.started_at)
+        silencio_min = (ctx.ahora - inicio_silencio).total_seconds() / 60.0
+        intervalo_s = ctx.bases.intervalo_tipico_gateway(gw, ctx.ahora)
+        umbral_medio_min = (
+            max(cfg.medio.minimo_min, (cfg.medio.factor_intervalo * intervalo_s) / 60.0)
+            if intervalo_s is not None
+            else cfg.medio.minimo_min
+        )
+        umbral_minimo = min(umbral_medio_min, cfg.alto_min)
+        return silencio_min >= umbral_minimo

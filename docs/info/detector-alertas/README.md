@@ -1,6 +1,6 @@
 # 07 · Detector de alertas
 
-> Servicio Python que **solo** detecta y cataloga alertas de la malla (riesgo × tipo) a partir del flujo `decoded`, las guarda en la base `alertas` y emite cada transición por un socket Unix a aplicaciones independientes. Sin web, sin bots, sin API propia. **Tipo:** desarrollo propio (Python) · **Fase:** 6 (MVP de 7 reglas) y ampliación posterior · **Complejidad:** alta · **Monorepo:** `services/detector-alertas/`
+> Servicio Python que **solo** detecta y cataloga alertas de la malla (riesgo × tipo) a partir del flujo `decoded`, las guarda en la base `snm_detector` y emite cada transición por un socket Unix a aplicaciones independientes. Sin web, sin bots, sin API propia. **Tipo:** desarrollo propio (Python) · **Fase:** 6 (MVP de 7 reglas) y ampliación posterior · **Complejidad:** alta · **Monorepo:** `services/detector-alertas/`
 
 ## 1. Contexto
 
@@ -157,7 +157,7 @@ Objeto `alerta` (claves en español, internas):
 | `ALERTAS_SOCKET` / `ALERTAS_SOCKET_GID` | `/run/snm/alertas.sock` / `10500` | común | no |
 | `MQTT_USER` / `MQTT_CLIENT_ID` | `svc-detector` / `detector-alertas` | propia | no |
 | `MQTT_PASSWORD` | — | propia | sí |
-| `DB_NAME` / `DB_USER` | `alertas` / `alertas` | propia | no |
+| `DB_NAME` / `DB_USER` | `snm_detector` / `snm_detector` | propia | no |
 | `DB_PASSWORD` | — | propia | sí |
 | `CLASIFICACION_PATH` / `REGLAS_PATH` | `/config/clasificacion.yaml` / `/config/reglas.yaml` | propia | no |
 | `RECARGA_S` | `30` (sondeo de cambios en los YAML; también `SIGHUP`) | propia | no |
@@ -170,7 +170,7 @@ Las comunes vienen de `/srv/comun/.env` (`env_file` antes del `.env` propio). Ni
 
 ## 6. Datos
 
-- PostgreSQL 17 nativo, base `alertas`, propietario `alertas`; conexión `172.30.0.1:5432`, `scram-sha-256`, solo desde `172.30.0.0/24`. Base, rol propietario, `portal_lector_alertas` y `pg_hba` los crea `../infrastructure/02-postgresql.md`; tablas, vistas y permisos sobre ellas, las migraciones del detector.
+- PostgreSQL 17 nativo, base `snm_detector`, propietario `snm_detector`; conexión `172.30.0.1:5432`, `scram-sha-256`, solo desde `172.30.0.0/24`. Base, rol propietario, `portal_lector_alertas` y `pg_hba` los crea `../infrastructure/02-postgresql.md`; tablas, vistas y permisos sobre ellas, las migraciones del detector.
 
 | Tabla | Contenido | Retención |
 |---|---|---|
@@ -297,4 +297,4 @@ Además: `user: "10501:10500"`, `restart: unless-stopped`, `stop_grace_period: 3
 15. `afecta_malla` es propiedad fija de cada regla (código), no de `reglas.yaml`.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-07
+> Creado: 2026-10-07 · Última revisión: 2026-12-29

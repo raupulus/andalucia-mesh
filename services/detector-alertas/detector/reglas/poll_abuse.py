@@ -27,8 +27,10 @@ class ReglaPollAbuse:
     id: ClassVar[str] = "poll-abuse"
     nombre: ClassVar[str] = "Abuso de sondeos broadcast"
     descripcion: ClassVar[str] = "Sondeos indiscriminados a broadcast (^all) que provocan respuestas masivas"
-    fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
-    afecta_malla: ClassVar[bool] = True
+    fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
+    afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("bajo", "medio", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura", "clientes")
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"routing", "nodeinfo", "telemetry", "position", "traceroute", "admin", "other"})
     Config: ClassVar[type[BaseModel]] = ConfigPollAbuse
 
@@ -104,11 +106,21 @@ class ReglaPollAbuse:
         return []
 
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
-        """Determina si la alerta sigue activa o si han pasado 30 min sin sondeos broadcast."""
+        """Determina si la alerta sigue activa o si han pasado resolver_min sin sondeos (o se elevó el umbral)."""
         nodo = ctx.estado.nodes.get(abierta.nodo)
         if nodo is None:
             return True
 
-        limite = ctx.ahora - timedelta(minutes=self._cfg(ctx).resolver_min)
+        cfg = self._cfg(ctx)
+        limite_apertura = ctx.ahora - timedelta(minutes=cfg.ventana_min)
+        cuenta_apertura = len([p for p in nodo.broadcast_polls_1h if p[0] >= limite_apertura])
+        if (
+            "sondeos_15m" in abierta.datos
+            and int(abierta.datos["sondeos_15m"]) < cfg.umbral_bajo
+            and cuenta_apertura < cfg.umbral_bajo
+        ):
+            return False
+
+        limite = ctx.ahora - timedelta(minutes=cfg.resolver_min)
         recientes = [p for p in nodo.broadcast_polls_1h if p[0] >= limite]
         return len(recientes) > 0

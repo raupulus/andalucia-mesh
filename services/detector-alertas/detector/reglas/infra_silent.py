@@ -33,6 +33,8 @@ class ReglaInfraSilent:
     descripcion: ClassVar[str] = "Router de infraestructura que deja de oírse según su intervalo típico"
     fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
     afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("medio", "alto")
+    tipos: ClassVar[tuple[str, ...]] = ("infraestructura",)
     suscrita_a: ClassVar[frozenset[str]] = frozenset()  # Evaluación en tick
     Config: ClassVar[type[BaseModel]] = ConfigInfraSilent
 
@@ -119,9 +121,35 @@ class ReglaInfraSilent:
         return alertas
 
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
-        """La alerta se resuelve en cuanto el router vuelve a emitir un paquete propio."""
+        """La alerta se resuelve cuando el router emite de nuevo o si el umbral se elevó por encima del silencio."""
         nodo = ctx.estado.nodes.get(abierta.nodo)
         if nodo is None:
             return False
-        # Si el último paquete visto es posterior a cuando se abrió la alerta, se resuelve
-        return nodo.last_seen <= abierta.abierta_en
+        if nodo.last_seen > abierta.abierta_en:
+            return False
+
+        gestor = ctx.umbrales or GestorUmbrales()
+        umbrales_rtr = gestor.obtener_grupo("ROUTER")
+        if ctx.umbrales is not None:
+            min_medio_h = umbrales_rtr.silence_warning_h
+            alto_h = umbrales_rtr.silence_critical_h
+            if min_medio_h <= 0 and alto_h <= 0:
+                return False
+            factor_intervalo = ctx.umbrales.config.global_rules.infra_silent_interval_factor
+        else:
+            min_medio_h = self.config.medio.minimo_h
+            alto_h = self.config.alto_h
+            factor_intervalo = self.config.medio.factor_intervalo
+
+        inicio_silencio = max(nodo.last_seen, ctx.estado.started_at)
+        silencio_h = (ctx.ahora - inicio_silencio).total_seconds() / 3600.0
+        intervalo_s = ctx.bases.intervalo_tipico_nodo(nodo, ctx.ahora)
+        if intervalo_s is not None and min_medio_h > 0:
+            umbral_medio_h = max(min_medio_h, (factor_intervalo * intervalo_s) / 3600.0)
+        else:
+            umbral_medio_h = min_medio_h
+
+        umbrales_activos = [u for u in (umbral_medio_h, alto_h) if u > 0]
+        if not umbrales_activos:
+            return False
+        return silencio_h >= min(umbrales_activos)

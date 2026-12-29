@@ -33,8 +33,10 @@ class ReglaClientBaseFw:
         "El rol CLIENT_BASE actúa como ROUTER_LATE a partir de firmware 2.7.17, "
         "retrasando la propagación de paquetes en la malla."
     )
-    fase: ClassVar[Literal["mvp", "ampliacion"]] = "mvp"
+    fase: ClassVar[Literal["mvp", "ampliacion"]] = "ampliacion"
     afecta_malla: ClassVar[bool] = False
+    riesgos: ClassVar[tuple[str, ...]] = ("bajo",)
+    tipos: ClassVar[tuple[str, ...]] = ("clientes",)
     suscrita_a: ClassVar[frozenset[str]] = frozenset({"nodeinfo", "telemetry"})
     Config: ClassVar[type[BaseModel]] = ConfigClientBaseFw
 
