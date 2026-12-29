@@ -6,6 +6,7 @@ namespace App\Data\Ingest;
 
 use App\Data\Fuente;
 use App\Data\Resultado;
+use App\Services\AlertThresholdService;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -78,6 +79,14 @@ class Resumen
                 $alertasOpen = null;
             }
 
+            $ts = app(AlertThresholdService::class);
+            $thresholdsChutil = [
+                'chutil_low_pct' => $ts->getGlobal('chutil_low_pct', 20.0),
+                'chutil_high_pct' => $ts->getGlobal('chutil_high_pct', 40.0),
+                'chutil_weight_routers' => $ts->getGlobal('chutil_weight_routers', 0.6),
+                'chutil_weight_clients' => $ts->getGlobal('chutil_weight_clients', 0.4),
+            ];
+
             return [
                 'nodes_active_24h' => $summary ? (int) $summary->nodes_active_24h : 0,
                 'nodes_active_7d' => $summary ? (int) $summary->nodes_active_7d : 0,
@@ -88,6 +97,7 @@ class Resumen
                     'window' => '12h',
                     'andalucia_avg' => $datosCarga['andalucia_avg'] ?? null,
                     'andalucia_max' => $datosCarga['andalucia_max'] ?? null,
+                    'thresholds' => $thresholdsChutil,
                     'provinces' => $provinciasResumen,
                 ],
                 'alerts_open' => $alertasOpen,

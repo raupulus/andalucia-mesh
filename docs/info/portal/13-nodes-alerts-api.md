@@ -92,7 +92,7 @@ La alerta (mismo objeto) + `transitions`: `[{"id", "transition", "at", "risk", "
 
 ### `GET /alerts/catalog`
 
-Expone las 24 reglas operativas activas (sincronizadas desde `api_catalogo` de `snm_alerts` con enriquecimiento estático de respaldo, tipificando estrictamente `type` en `infraestructura` o `clientes`).
+Expone las reglas operativas activas (sincronizadas desde `api_catalogo` de `snm_detector` en combinación con `AlertRuleRegistry`, respetando los interruptores `<regla>_enabled`, interpolando los umbrales vigentes y devolviendo `risks`, `types`, `items` y el alias `rules` para compatibilidad completa con bots y terceros).
 
 ## Contratos propios
 

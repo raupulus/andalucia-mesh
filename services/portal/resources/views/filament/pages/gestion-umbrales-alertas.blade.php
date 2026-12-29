@@ -875,6 +875,9 @@
                         @if ($activeTab !== 'router')
                             <p class="fi-umbrales-field-note">Control solar inactivo para este grupo de nodos (0 = desactivado).</p>
                         @endif
+                        @error("umbrales.{$activeTab}.sunset_battery_min_pct")
+                            <p class="fi-umbrales-error">{{ $message }}</p>
+                        @enderror
                     </div>
                 </div>
             </div>
@@ -910,6 +913,9 @@
                         @if ($activeTab !== 'router')
                             <p class="fi-umbrales-field-note">Inactivo en nodos clientes y portables (0 = desactivado).</p>
                         @endif
+                        @error("umbrales.{$activeTab}.silence_warning_h")
+                            <p class="fi-umbrales-error">{{ $message }}</p>
+                        @enderror
                     </div>
 
                     <div class="fi-umbrales-field">
@@ -930,6 +936,9 @@
                         @if ($activeTab !== 'router')
                             <p class="fi-umbrales-field-note">Inactivo en nodos clientes y portables (0 = desactivado).</p>
                         @endif
+                        @error("umbrales.{$activeTab}.silence_critical_h")
+                            <p class="fi-umbrales-error">{{ $message }}</p>
+                        @enderror
                     </div>
 
                     <div class="fi-umbrales-field">

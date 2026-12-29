@@ -4,7 +4,7 @@
 # Preset oficial predeterminado para Andalucía Mesh:
 # - Rol CLIENT_MUTE: nodo personal, móvil o en interiores (no satura la malla).
 # - Radio SFNarrow: EU_868, BW 62.5 kHz, SF 7, CR 5, Slot 4 (869.61875 MHz).
-# - Límite de saltos: 4 saltos.
+# - Límite de saltos: 3 saltos (estándar recomendado en Andalucía Mesh, RN-20 / RN-22).
 # - Intervalo de posición: 6 horas (Smart Position desactivado, flags a 0).
 # - Intervalo de NodeInfo: 72 horas (259200 s).
 # - Telemetría: desactivada por defecto.
@@ -27,7 +27,7 @@ config:
     spreadFactor: 7
     codingRate: 5
     channelNum: 4
-    hopLimit: 4
+    hopLimit: 3
     txPower: 27
     txEnabled: true
     sx126xRxBoostedGain: true

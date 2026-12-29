@@ -7,6 +7,7 @@ namespace App\Data\Ingest;
 use App\Data\Fuente;
 use App\Http\Controllers\AlertasController;
 use App\Services\AlertThresholdService;
+use App\Support\AlertRuleRegistry;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,28 @@ class MapaData
      * Directorio físico donde se almacenan los volcados estáticos precompilados.
      */
     public const CACHE_DIR = 'cache/mapa';
+
+    public const CACHE_NODES_KEY = 'mapa:nodes_payload';
+
+    /**
+     * Invalida todas las cachés compartidas y ficheros estáticos precompilados del mapa.
+     */
+    public static function invalidateCache(): void
+    {
+        Cache::forget('mapa:stats');
+        Cache::forget('mapa:unoptimized');
+        Cache::forget(self::CACHE_NODES_KEY);
+
+        $publicCachePath = public_path(self::CACHE_DIR);
+        if (File::isDirectory($publicCachePath)) {
+            foreach (['nodes.json', 'nodes.json.gz', 'stats.json', 'stats.json.gz', 'unoptimized.json', 'unoptimized.json.gz'] as $fname) {
+                $full = $publicCachePath.'/'.$fname;
+                if (File::exists($full)) {
+                    @File::delete($full);
+                }
+            }
+        }
+    }
 
     /**
      * Compila y guarda en disco/caché la estructura completa del mapa de nodos.
@@ -66,7 +89,7 @@ class MapaData
             $nodosRaw = $this->obtenerNodosEjemplo();
         }
 
-        // 2. Obtener alertas abiertas activas desde snm_alerts si la conexión está disponible
+        // 2. Obtener alertas abiertas activas desde snm_detector si la conexión está disponible
         $alertasPorNodo = [];
         try {
             $alertasRaw = DB::connection('alertas')
@@ -160,15 +183,15 @@ class MapaData
             $hopWarn = (int) $thresholdService->getForRole($role, 'hop_limit_warning', 6.0);
             $hopRec = (int) $thresholdService->getForRole($role, 'hop_limit_recommended', 3.0);
 
-            // A) Hop limit alto o excesivo
-            if ($hopLimit !== null) {
+            // A) Hop limit alto o excesivo (solo si hops-high está activa)
+            if ($hopLimit !== null && AlertRuleRegistry::isEnabled('hops-high', $thresholdService)) {
                 if ($hopLimit >= $hopCrit) {
                     $problemas[] = [
                         'clave' => 'hop_limit_alto',
                         'severidad' => 'critico',
                         'titulo' => "Hop Limit excesivo ({$hopLimit} saltos)",
                         'descripcion' => "El nodo emite con {$hopLimit} saltos, lo que causa tormentas de retransmisión innecesarias por toda la región.",
-                        'solucion' => "Configuración LoRa → Hop Limit → cambiar a {$hopRec} (máximo {$hopWarn} en zonas aisladas)",
+                        'solucion' => "Configuración LoRa → Hop Limit → cambiar a {$hopRec} (máximo ".max($hopRec, $hopWarn - 1).' en zonas aisladas)',
                     ];
                     $breakdownMotivos['hop_limit_alto']++;
                 } elseif ($hopLimit >= $hopWarn) {
@@ -183,12 +206,16 @@ class MapaData
                 }
             }
 
-            // B) Rol CLIENT_BASE con firmware >= versión mínima configurada
+            // B) Rol CLIENT_BASE con firmware >= versión mínima configurada (solo si client-base-fw está activa)
             $minMaj = (int) $thresholdService->getGlobal('client_base_fw_min_major', 2.0);
             $minMin = (int) $thresholdService->getGlobal('client_base_fw_min_minor', 7.0);
             $minPat = (int) $thresholdService->getGlobal('client_base_fw_min_patch', 17.0);
             $minVerStr = "{$minMaj}.{$minMin}.{$minPat}";
-            if ($role === 'CLIENT_BASE' && preg_match('/^v?(\d+)\.(\d+)(?:\.(\d+))?/', $firmware, $mFw)) {
+            if (
+                AlertRuleRegistry::isEnabled('client-base-fw', $thresholdService)
+                && $role === 'CLIENT_BASE'
+                && preg_match('/^v?(\d+)\.(\d+)(?:\.(\d+))?/', $firmware, $mFw)
+            ) {
                 $fwMayor = (int) $mFw[1];
                 $fwMenor = (int) $mFw[2];
                 $fwParche = isset($mFw[3]) ? (int) $mFw[3] : 0;
@@ -204,8 +231,8 @@ class MapaData
                 }
             }
 
-            // C) Intervalos de emisión rápidos
-            if (isset($intervalosPorNodo[$id])) {
+            // C) Intervalos de emisión rápidos (solo si config-intervals está activa)
+            if (isset($intervalosPorNodo[$id]) && AlertRuleRegistry::isEnabled('config-intervals', $thresholdService)) {
                 $nodeinfoMin = $thresholdService->getForRole($role, 'nodeinfo_interval_min_s', 43200.0);
                 $nodeinfoRec = $thresholdService->getForRole($role, 'nodeinfo_interval_recommended_s', 259200.0);
                 $nodeinfoRecH = (int) round($nodeinfoRec / 3600);
@@ -374,22 +401,37 @@ class MapaData
             'updated_at_iso' => $ahora->toIso8601String(),
         ];
 
-        // 5. Guardar ficheros en disco público (public/cache/mapa/)
+        $tsGlobal = app(AlertThresholdService::class);
+        $fwSummary = sprintf(
+            '%d.%d.%d',
+            (int) $tsGlobal->getGlobal('client_base_fw_min_major', 2.0),
+            (int) $tsGlobal->getGlobal('client_base_fw_min_minor', 7.0),
+            (int) $tsGlobal->getGlobal('client_base_fw_min_patch', 17.0),
+        );
+        $hopRecSummary = (int) $tsGlobal->getForGroup('client', 'hop_limit_recommended', 3.0);
+        $hopWarnSummary = (int) $tsGlobal->getForGroup('client', 'hop_limit_warning', 6.0);
+        $stats['thresholds_summary'] = [
+            'hop_recommended' => $hopRecSummary,
+            'hop_max_valid' => max($hopRecSummary, $hopWarnSummary - 1),
+            'client_base_fw_min' => $fwSummary,
+            'nodeinfo_min_h' => round($tsGlobal->getForGroup('client', 'nodeinfo_interval_min_s', 43200.0) / 3600.0, 1),
+            'telemetry_min_h' => round($tsGlobal->getForGroup('client', 'telemetry_interval_min_s', 3600.0) / 3600.0, 1),
+        ];
+
+        // 5. Guardar ficheros en disco público compartido (public/cache/mapa/)
         $publicCachePath = public_path(self::CACHE_DIR);
         if (! File::isDirectory($publicCachePath)) {
             File::makeDirectory($publicCachePath, 0755, true, true);
         }
 
-        $nodesJson = json_encode($listaNodos, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $nodesJson = json_encode($listaNodos, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '[]';
         $statsJson = json_encode($stats, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $unoptimizedJson = json_encode($noOptimizados, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
-        if ($nodesJson) {
-            File::put($publicCachePath.'/nodes.json', $nodesJson);
-            $gz = gzencode($nodesJson, 9);
-            if ($gz !== false) {
-                File::put($publicCachePath.'/nodes.json.gz', $gz);
-            }
+        File::put($publicCachePath.'/nodes.json', $nodesJson);
+        $gz = gzencode($nodesJson, 9);
+        if ($gz !== false) {
+            File::put($publicCachePath.'/nodes.json.gz', $gz);
         }
 
         if ($statsJson) {
@@ -408,9 +450,15 @@ class MapaData
             }
         }
 
-        // 6. Guardar en caché de Laravel (Redis o Driver de entorno)
+        // 6. Guardar en caché compartida de Laravel (PostgreSQL) incluyendo los nodos para evitar split-brain entre contenedores
         Cache::put('mapa:stats', $stats, 600);
         Cache::put('mapa:unoptimized', $noOptimizados, 600);
+        Cache::put(self::CACHE_NODES_KEY, [
+            'json' => $nodesJson,
+            'etag' => '"'.md5($nodesJson).'"',
+            'seed' => AlertThresholdService::currentCacheSeed(),
+            'compiled_at' => time(),
+        ], 600);
 
         return [
             'nodes_count' => count($listaNodos),
@@ -566,22 +614,30 @@ class MapaData
             if (empty($problemas)) {
                 $fw = (string) ($node->firmware ?? '');
                 $role = strtoupper((string) ($node->role ?? 'CLIENT'));
-                if ($role === 'CLIENT_BASE' && preg_match('/^v?(\d+)\.(\d+)(?:\.(\d+))?/', $fw, $mFw)) {
+                $minMaj = (int) $thresholdService->getGlobal('client_base_fw_min_major', 2.0);
+                $minMin = (int) $thresholdService->getGlobal('client_base_fw_min_minor', 7.0);
+                $minPat = (int) $thresholdService->getGlobal('client_base_fw_min_patch', 17.0);
+                $minVerStr = "{$minMaj}.{$minMin}.{$minPat}";
+                if (
+                    AlertRuleRegistry::isEnabled('client-base-fw', $thresholdService)
+                    && $role === 'CLIENT_BASE'
+                    && preg_match('/^v?(\d+)\.(\d+)(?:\.(\d+))?/', $fw, $mFw)
+                ) {
                     $fwMayor = (int) $mFw[1];
                     $fwMenor = (int) $mFw[2];
                     $fwParche = isset($mFw[3]) ? (int) $mFw[3] : 0;
-                    if ([$fwMayor, $fwMenor, $fwParche] >= [2, 7, 17]) {
+                    if ([$fwMayor, $fwMenor, $fwParche] >= [$minMaj, $minMin, $minPat]) {
                         $problemas[] = [
                             'clave' => 'client_base_fw',
                             'severidad' => 'aviso',
-                            'titulo' => 'CLIENT_BASE ≥ 2.7.17 actúa como ROUTER_LATE',
-                            'descripcion' => 'A partir de firmware 2.7.17, CLIENT_BASE introduce un retardo artificial antes de retransmitir paquetes, ralentizando la red.',
+                            'titulo' => "CLIENT_BASE ≥ {$minVerStr} actúa como ROUTER_LATE",
+                            'descripcion' => "A partir de firmware {$minVerStr}, CLIENT_BASE introduce un retardo artificial antes de retransmitir paquetes, ralentizando la red.",
                             'solucion' => 'Config → Dispositivo → Rol → cambiar a CLIENT o CLIENT_MUTE si no enruta.',
                         ];
                     }
                 }
 
-                if ($hopLimit !== null && $hopLimit >= $hopWarn) {
+                if ($hopLimit !== null && $hopLimit >= $hopWarn && AlertRuleRegistry::isEnabled('hops-high', $thresholdService)) {
                     $problemas[] = [
                         'clave' => 'saltos_altos',
                         'severidad' => $hopLimit >= $hopCrit ? 'critico' : 'aviso',
@@ -634,6 +690,43 @@ class MapaData
         });
 
         return is_array($res->datos) ? $res->datos : null;
+    }
+
+    /**
+     * Devuelve el payload JSON de nodos sincronizado entre contenedores y validado contra la versión de umbrales.
+     *
+     * @return array{json: string, etag: string}
+     */
+    public function obtenerNodosPayload(): array
+    {
+        $currentSeed = AlertThresholdService::currentCacheSeed();
+        $cached = Cache::get(self::CACHE_NODES_KEY);
+
+        if (
+            is_array($cached)
+            && isset($cached['json'], $cached['etag'], $cached['seed'], $cached['compiled_at'])
+            && $cached['seed'] === $currentSeed
+            && (time() - (int) $cached['compiled_at']) <= 300
+        ) {
+            return [
+                'json' => (string) $cached['json'],
+                'etag' => (string) $cached['etag'],
+            ];
+        }
+
+        $this->compilarCache();
+        $fresh = Cache::get(self::CACHE_NODES_KEY);
+        if (is_array($fresh) && isset($fresh['json'], $fresh['etag'])) {
+            return [
+                'json' => (string) $fresh['json'],
+                'etag' => (string) $fresh['etag'],
+            ];
+        }
+
+        return [
+            'json' => '[]',
+            'etag' => '"'.md5('[]').'"',
+        ];
     }
 
     /**

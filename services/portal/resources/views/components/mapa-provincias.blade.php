@@ -282,18 +282,32 @@
         <div style="font-weight: 600; font-size: 0.95rem; margin-bottom: 0.75rem; color: var(--color-texto-1);">
             {{ __('portal.map.legend_title') }}
         </div>
+        @php
+            $tsMapLegend = app(\App\Services\AlertThresholdService::class);
+            $chLowLeg = $tsMapLegend->getGlobal('chutil_low_pct', 20.0);
+            $chHighLeg = $tsMapLegend->getGlobal('chutil_high_pct', 40.0);
+            $chWRtrLeg = (int) round($tsMapLegend->getGlobal('chutil_weight_routers', 0.6) * 100);
+            $chWCliLeg = (int) round($tsMapLegend->getGlobal('chutil_weight_clients', 0.4) * 100);
+            $fmtLeg = fn (float $v): string => floor($v) === $v ? (string) (int) $v : (string) round($v, 1);
+            $legParams = [
+                'low' => $fmtLeg($chLowLeg),
+                'high' => $fmtLeg($chHighLeg),
+                'router_weight' => $chWRtrLeg,
+                'client_weight' => $chWCliLeg,
+            ];
+        @endphp
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem; font-size: 0.88rem; margin-bottom: 1.25rem;">
             <div style="display: flex; align-items: center; gap: 0.5rem;">
                 <span style="display: inline-block; width: 16px; height: 16px; border-radius: 4px; background: var(--mapa-verde);"></span>
-                <span>{{ __('portal.map.legend_green') }}</span>
+                <span>{{ __('portal.map.legend_green', $legParams) }}</span>
             </div>
             <div style="display: flex; align-items: center; gap: 0.5rem;">
                 <span style="display: inline-block; width: 16px; height: 16px; border-radius: 4px; background: var(--mapa-naranja);"></span>
-                <span>{{ __('portal.map.legend_orange') }}</span>
+                <span>{{ __('portal.map.legend_orange', $legParams) }}</span>
             </div>
             <div style="display: flex; align-items: center; gap: 0.5rem;">
                 <span style="display: inline-block; width: 16px; height: 16px; border-radius: 4px; background: var(--mapa-rojo);"></span>
-                <span>{{ __('portal.map.legend_red') }}</span>
+                <span>{{ __('portal.map.legend_red', $legParams) }}</span>
             </div>
             <div style="display: flex; align-items: center; gap: 0.5rem;">
                 <span style="display: inline-block; width: 16px; height: 16px; border-radius: 4px; background: var(--mapa-nodata); border: 1px dashed var(--color-borde);"></span>
@@ -301,7 +315,7 @@
             </div>
         </div>
         <p style="font-size: 0.82rem; color: var(--color-texto-3); line-height: 1.5; margin-bottom: 0;">
-            <strong>{{ __('portal.map.explanation_title') }}</strong> {{ __('portal.map.explanation_text') }}
+            <strong>{{ __('portal.map.explanation_title') }}</strong> {{ __('portal.map.explanation_text', $legParams) }}
         </p>
     </div>
 

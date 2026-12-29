@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data;
 
 use App\Excepciones\FuenteNoDisponible;
+use App\Services\AlertThresholdService;
 use Closure;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
@@ -23,6 +24,10 @@ class Fuente
      */
     public static function recordar(string $consulta, array $params, int $ttl, Closure $leer): Resultado
     {
+        $seed = AlertThresholdService::currentCacheSeed();
+        if ($seed !== '') {
+            $params['_th_seed'] = $seed;
+        }
         ksort($params);
         $hash = sha1(json_encode($params, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '');
 

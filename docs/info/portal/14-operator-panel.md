@@ -290,7 +290,7 @@ Gestión y publicación de páginas y artículos divulgativos (base `portal`, ta
 | `webhook_destinations` | `id`, `name` único, `url`, `host`, `active` bool, `disabled_reason` null, `consecutive_failures`, `pending_deliveries`, `last_ok_at`, `risks` json, `types` json, `provinces` json, `nodes` json, `created_at`, `updated_at` |
 | `coordinated_routers` | `id`, `node_id` único, `short_name`, `long_name`, `province`, `latitude` decimal null, `longitude` decimal null, `altitude` int null, `role`, `status` varchar, `favorite_nodes` json, `blocked_nodes` json, `node_config` json, `approved` bool, `is_gateway` bool, `hw_model`, `notes`, `last_seen_at`, `created_at`, `updated_at` |
 | `custom_pages` | `id`, `title`, `slug` único, `description`, `content` markdown, `keywords` json, `featured_image`, `is_active` bool, `created_at`, `updated_at` |
-| `alert_thresholds` | `id`, `role_group` (`router` \| `client` \| `client_mute`), `parameter`, `value_numeric`, `unit`, `description`, `created_at`, `updated_at` |
+| `alert_thresholds` | `id`, `role_group` (`router` \| `client` \| `client_mute` \| `global`), `parameter`, `value_numeric`, `unit`, `description`, `created_at`, `updated_at` |
 
 ### Configuración
 
@@ -313,7 +313,7 @@ Gestión y publicación de páginas y artículos divulgativos (base `portal`, ta
 - **UT-06.14.5 — Operadores.** *Aceptación:* desactivar un operador cierra sus sesiones.
 - **UT-06.14.6 — Tareas programadas y purga.** `portal-tareas` ejecuta `php artisan schedule:work` de forma continua: `ComprobarServicios` cada minuto (con auditoría de salud y purga de `estado_servicio_cambio` > 90 días) y `portal:sitemap` cada noche a las 04:00 (regeneración de `sitemap.xml`).
 - **UT-06.14.7 — Gestión de webhooks.** Integración con `WebhooksClient`, réplica local `webhook_destinations`, acciones de ping HMAC y reactivación dinámica.
-- **UT-06.14.8 — Gestión centralizada de umbrales y diagnósticos.** Página `/admin/gestion-umbrales-alertas` con 6 pestañas (`router`, `client`, `client_mute`, `channel`, `antispam`, `topology`), persistencia de los 164 parámetros en `alert_thresholds`, `AlertThresholdService` con caché en RAM permanente (`Cache::rememberForever`), invalidación atómica y notificación Push HTTP hacia `POST http://detector-alertas:8080/internal/recargar-umbrales`.
+- **UT-06.14.8 — Gestión centralizada de umbrales y diagnósticos.** Página `/admin/gestion-umbrales-alertas` con 6 pestañas (`router`, `client`, `client_mute`, `channel`, `antispam`, `topology`), esquema único `AlertThresholdRegistry` (validación exhaustiva, salto automático a la pestaña con error y siembra no destructiva `firstOrCreate`), persistencia de los 164 parámetros en `alert_thresholds`, `AlertThresholdService` con clave de caché versionada por hash de esquema, semilla de invalidación instantánea en `Fuente::recordar()` y `MapaData`, y notificación Push HTTP hacia `POST http://detector-alertas:8080/internal/recargar-umbrales`.
 
 ## Escenarios de prueba
 

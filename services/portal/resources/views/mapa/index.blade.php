@@ -401,27 +401,36 @@
                 </div>
 
                 <!-- Tab 2: Estadísticas -->
+                @php
+                    $thSum = $stats['thresholds_summary'] ?? [
+                        'hop_recommended' => 3,
+                        'hop_max_valid' => 5,
+                        'client_base_fw_min' => '2.7.17',
+                        'nodeinfo_min_h' => 12,
+                        'telemetry_min_h' => 1,
+                    ];
+                @endphp
                 <div id="tab-catalog-stats" class="mapa-catalog-tab-pane" style="display: none;">
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; padding: 0.5rem 0;">
                         <div style="background-color: #1a202c; border-radius: 0.5rem; padding: 1rem; border-left: 4px solid #ef4444;">
                             <div style="font-size: 0.75rem; color: #94a3b8; text-transform: uppercase;">Hop Limit Excesivo</div>
                             <div style="font-size: 1.6rem; font-weight: 700; color: #ffffff;">{{ $stats['unoptimized_breakdown']['hop_limit_alto'] ?? 0 }}</div>
-                            <div style="font-size: 0.75rem; color: #f87171; margin-top: 0.2rem;">Saltos superiores a 3 o 5</div>
+                            <div style="font-size: 0.75rem; color: #f87171; margin-top: 0.2rem;">Saltos &gt; {{ $thSum['hop_max_valid'] }} (rec. {{ $thSum['hop_recommended'] }})</div>
                         </div>
                         <div style="background-color: #1a202c; border-radius: 0.5rem; padding: 1rem; border-left: 4px solid #f59e0b;">
-                            <div style="font-size: 0.75rem; color: #94a3b8; text-transform: uppercase;">CLIENT_BASE ≥ 2.7.17</div>
+                            <div style="font-size: 0.75rem; color: #94a3b8; text-transform: uppercase;">CLIENT_BASE ≥ {{ $thSum['client_base_fw_min'] }}</div>
                             <div style="font-size: 1.6rem; font-weight: 700; color: #ffffff;">{{ $stats['unoptimized_breakdown']['client_base_fw'] ?? 0 }}</div>
                             <div style="font-size: 0.75rem; color: #fbbf24; margin-top: 0.2rem;">Actúa como ROUTER_LATE</div>
                         </div>
                         <div style="background-color: #1a202c; border-radius: 0.5rem; padding: 1rem; border-left: 4px solid #38bdf8;">
                             <div style="font-size: 0.75rem; color: #94a3b8; text-transform: uppercase;">NodeInfo Frecuente</div>
                             <div style="font-size: 1.6rem; font-weight: 700; color: #ffffff;">{{ $stats['unoptimized_breakdown']['nodeinfo_frecuente'] ?? 0 }}</div>
-                            <div style="font-size: 0.75rem; color: #7dd3fc; margin-top: 0.2rem;">Emisión &lt; 12 horas</div>
+                            <div style="font-size: 0.75rem; color: #7dd3fc; margin-top: 0.2rem;">Emisión &lt; {{ $thSum['nodeinfo_min_h'] }} horas</div>
                         </div>
                         <div style="background-color: #1a202c; border-radius: 0.5rem; padding: 1rem; border-left: 4px solid #a855f7;">
                             <div style="font-size: 0.75rem; color: #94a3b8; text-transform: uppercase;">Telemetría Acelerada</div>
                             <div style="font-size: 1.6rem; font-weight: 700; color: #ffffff;">{{ $stats['unoptimized_breakdown']['telemetria_frecuente'] ?? 0 }}</div>
-                            <div style="font-size: 0.75rem; color: #c084fc; margin-top: 0.2rem;">Intervalo &lt; 2 horas</div>
+                            <div style="font-size: 0.75rem; color: #c084fc; margin-top: 0.2rem;">Intervalo &lt; {{ $thSum['telemetry_min_h'] }} horas</div>
                         </div>
                     </div>
                 </div>

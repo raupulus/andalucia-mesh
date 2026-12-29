@@ -574,13 +574,13 @@ class RoutersController extends Controller
         if ($chUtilAvg !== null) {
             if ($chUtilAvg <= $chutilLowKpi) {
                 $kpiChutil['color'] = 'success';
-                $kpiChutil['desc'] = __('admin.widgets.stats.chutil_light');
+                $kpiChutil['desc'] = __('admin.widgets.stats.chutil_light', ['low' => $chutilLowKpi]);
             } elseif ($chUtilAvg < $chutilHighKpi) {
                 $kpiChutil['color'] = 'warning';
-                $kpiChutil['desc'] = __('admin.widgets.stats.chutil_moderate');
+                $kpiChutil['desc'] = __('admin.widgets.stats.chutil_moderate', ['low' => $chutilLowKpi, 'high' => $chutilHighKpi]);
             } else {
                 $kpiChutil['color'] = 'danger';
-                $kpiChutil['desc'] = __('admin.widgets.stats.chutil_heavy');
+                $kpiChutil['desc'] = __('admin.widgets.stats.chutil_heavy', ['high' => $chutilHighKpi]);
             }
             if ($picoProvincia && $picoMax > 0) {
                 $kpiChutil['desc'] .= __('admin.widgets.stats.chutil_peak', ['peak' => $picoMax, 'province' => $picoProvincia]);
@@ -601,13 +601,13 @@ class RoutersController extends Controller
         if ($avgTx !== null) {
             if ($avgTx <= $airLowKpi) {
                 $kpiTx['color'] = 'success';
-                $kpiTx['desc'] = __('admin.widgets.stats.tx_optimal');
+                $kpiTx['desc'] = __('admin.widgets.stats.tx_optimal', ['low' => $airLowKpi]);
             } elseif ($avgTx <= $airHighKpi) {
                 $kpiTx['color'] = 'warning';
-                $kpiTx['desc'] = __('admin.widgets.stats.tx_moderate');
+                $kpiTx['desc'] = __('admin.widgets.stats.tx_moderate', ['low' => $airLowKpi, 'high' => $airHighKpi]);
             } else {
                 $kpiTx['color'] = 'danger';
-                $kpiTx['desc'] = __('admin.widgets.stats.tx_high');
+                $kpiTx['desc'] = __('admin.widgets.stats.tx_high', ['high' => $airHighKpi]);
             }
         }
 
@@ -641,7 +641,7 @@ class RoutersController extends Controller
 
         if ($criticos > 0) {
             $kpiEnergia['color'] = 'danger';
-            $kpiEnergia['desc'] = __('admin.widgets.stats.battery_critical', ['count' => $criticos]);
+            $kpiEnergia['desc'] = __('admin.widgets.stats.battery_critical', ['count' => $criticos, 'crit' => $batCritKpi]);
         } elseif ($enBateria > 0) {
             $batMin = ! empty($bateriasValidas) ? min($bateriasValidas) : 100;
             $kpiEnergia['color'] = $batMin < $batWarnKpi ? 'warning' : 'success';

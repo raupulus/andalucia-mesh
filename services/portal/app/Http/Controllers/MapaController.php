@@ -39,43 +39,45 @@ class MapaController extends Controller
      */
     public function nodes(Request $request): Response|BinaryFileResponse|JsonResponse
     {
-        $filePath = public_path(MapaData::CACHE_DIR.'/nodes.json');
-        $gzPath = public_path(MapaData::CACHE_DIR.'/nodes.json.gz');
+        $payload = $this->mapaData->obtenerNodosPayload();
+        $etag = $payload['etag'];
+        $ifNoneMatch = $request->header('If-None-Match');
 
-        if (! File::exists($filePath)) {
-            $this->mapaData->compilarCache();
+        if ($ifNoneMatch === $etag) {
+            return response('', 304, [
+                'ETag' => $etag,
+                'Cache-Control' => 'public, max-age=60, stale-while-revalidate=30',
+            ]);
         }
 
-        if (File::exists($filePath)) {
-            $etag = '"'.md5_file($filePath).'"';
-            $ifNoneMatch = $request->header('If-None-Match');
-
-            if ($ifNoneMatch === $etag) {
-                return response('', 304, [
-                    'ETag' => $etag,
-                    'Cache-Control' => 'public, max-age=120, stale-while-revalidate=60',
-                ]);
-            }
-
-            // Servir pre-gzipeado si el cliente lo acepta
-            $acceptEncoding = (string) $request->header('Accept-Encoding', '');
-            if (str_contains($acceptEncoding, 'gzip') && File::exists($gzPath)) {
+        $acceptEncoding = (string) $request->header('Accept-Encoding', '');
+        if (str_contains($acceptEncoding, 'gzip')) {
+            $gzPath = public_path(MapaData::CACHE_DIR.'/nodes.json.gz');
+            $filePath = public_path(MapaData::CACHE_DIR.'/nodes.json');
+            if (File::exists($filePath) && File::exists($gzPath) && ('"'.md5_file($filePath).'"') === $etag) {
                 return response(File::get($gzPath), 200, [
                     'Content-Type' => 'application/json; charset=utf-8',
                     'Content-Encoding' => 'gzip',
                     'ETag' => $etag,
-                    'Cache-Control' => 'public, max-age=120, stale-while-revalidate=60',
+                    'Cache-Control' => 'public, max-age=60, stale-while-revalidate=30',
                 ]);
             }
-
-            return response(File::get($filePath), 200, [
-                'Content-Type' => 'application/json; charset=utf-8',
-                'ETag' => $etag,
-                'Cache-Control' => 'public, max-age=120, stale-while-revalidate=60',
-            ]);
+            $gzDynamic = gzencode($payload['json'], 6);
+            if ($gzDynamic !== false) {
+                return response($gzDynamic, 200, [
+                    'Content-Type' => 'application/json; charset=utf-8',
+                    'Content-Encoding' => 'gzip',
+                    'ETag' => $etag,
+                    'Cache-Control' => 'public, max-age=60, stale-while-revalidate=30',
+                ]);
+            }
         }
 
-        return response()->json([], 200);
+        return response($payload['json'], 200, [
+            'Content-Type' => 'application/json; charset=utf-8',
+            'ETag' => $etag,
+            'Cache-Control' => 'public, max-age=60, stale-while-revalidate=30',
+        ]);
     }
 
     /**

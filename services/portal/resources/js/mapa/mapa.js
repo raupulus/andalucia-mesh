@@ -244,11 +244,11 @@ document.addEventListener('DOMContentLoaded', () => {
     function formatearClaveAviso(clave) {
         const mapaClaves = {
             'hop_limit_alto': 'Hop Limit configurado superior a lo recomendado',
-            'client_base_fw': 'CLIENT_BASE ≥ 2.7.17 actúa como ROUTER_LATE',
+            'client_base_fw': 'Rol CLIENT_BASE en firmware afectado (actúa como ROUTER_LATE)',
             'nodeinfo_frecuente': 'NodeInfo emitido con demasiada frecuencia',
             'telemetria_frecuente': 'Telemetría enviada con frecuencia elevada',
-            'saltos_excesivos': 'Hop Limit excesivo (> 5 saltos)',
-            'saltos_altos': 'Hop Limit superior al recomendado',
+            'saltos_excesivos': 'Hop Limit excesivo para su rol',
+            'saltos_altos': 'Hop Limit superior al estándar recomendado',
         };
         return mapaClaves[clave] || (clave.startsWith('alerta_') ? `Alerta activa: ${clave.replace('alerta_', '')}` : clave);
     }

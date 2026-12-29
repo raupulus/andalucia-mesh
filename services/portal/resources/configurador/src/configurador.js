@@ -140,7 +140,7 @@ export function construirYamlDeseado() {
   const longName = document.getElementById("inputLongName")?.value.trim() || "MiNodo-Andalucia";
   const shortName = (document.getElementById("inputShortName")?.value.trim() || "AND1").slice(0, 4);
   const esClientMute = estado.rolSeleccionado === "CLIENT_MUTE";
-  const hopLimit = esClientMute ? 4 : 3;
+  const hopLimit = 3;
   const posSelectVal = document.getElementById("posicionSelect")?.value;
   const positionSecs = (posSelectVal !== undefined && posSelectVal !== "")
     ? Number(posSelectVal)

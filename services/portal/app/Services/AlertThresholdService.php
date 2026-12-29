@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Data\Ingest\MapaData;
 use App\Models\AlertThreshold;
 use App\Models\CoordinatedRouter;
+use App\Support\AlertThresholdRegistry;
 use Database\Seeders\AlertThresholdSeeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -19,6 +21,40 @@ use Throwable;
 class AlertThresholdService
 {
     public const CACHE_KEY = 'alert_thresholds_matrix';
+
+    public const CACHE_SEED_KEY = 'alert_thresholds_cache_seed';
+
+    /**
+     * Devuelve la clave de caché versionada por hash de esquema para autoinvalidarse tras despliegues.
+     */
+    public static function versionedCacheKey(): string
+    {
+        return self::CACHE_KEY.':'.AlertThresholdRegistry::schemaHash();
+    }
+
+    /**
+     * Devuelve la semilla actual de invalidación para cachés derivadas (Fuente::recordar, MapaData).
+     * Devuelve cadena vacía mientras no se haya producido una edición o restauración explícita.
+     */
+    public static function currentCacheSeed(): string
+    {
+        try {
+            return (string) Cache::get(self::CACHE_SEED_KEY, '');
+        } catch (Throwable) {
+            return '';
+        }
+    }
+
+    /**
+     * Invalida tanto la matriz de umbrales como todas las cachés derivadas del portal y del mapa.
+     */
+    public function invalidateDerivedCaches(): void
+    {
+        Cache::forget(self::CACHE_KEY);
+        Cache::forget(self::versionedCacheKey());
+        Cache::forever(self::CACHE_SEED_KEY, uniqid('th_', true));
+        MapaData::invalidateCache();
+    }
 
     /**
      * Resuelve el grupo operativo de roles correspondiente a un rol de Meshtastic.
@@ -50,17 +86,18 @@ class AlertThresholdService
      */
     public function getAllThresholds(): array
     {
-        return Cache::rememberForever(self::CACHE_KEY, function (): array {
+        return Cache::rememberForever(self::versionedCacheKey(), function (): array {
             $matrix = [];
             foreach (AlertThreshold::GROUPS as $group) {
                 $matrix[$group] = [];
             }
 
+            $dbAccessible = false;
             try {
                 $thresholds = AlertThreshold::all();
+                $dbAccessible = true;
 
                 if ($thresholds->isEmpty()) {
-                    // Auto-inicialización con valores de fábrica si la tabla estuviera sin inicializar
                     $seeder = new AlertThresholdSeeder;
                     $seeder->run();
                     $thresholds = AlertThreshold::all();
@@ -75,11 +112,28 @@ class AlertThresholdService
                 ]);
             }
 
-            // Asegurar que no falten claves completando con valores por defecto
+            // Completar e insertar de forma no destructiva cualquier parámetro nuevo añadido en despliegues
             foreach (AlertThresholdSeeder::DEFAULTS as $group => $parameters) {
                 foreach ($parameters as $parameter => $def) {
                     if (! isset($matrix[$group][$parameter])) {
                         $matrix[$group][$parameter] = (float) $def['value'];
+                        if ($dbAccessible) {
+                            try {
+                                AlertThreshold::firstOrCreate(
+                                    [
+                                        'role_group' => $group,
+                                        'parameter' => $parameter,
+                                    ],
+                                    [
+                                        'value_numeric' => (float) $def['value'],
+                                        'unit' => $def['unit'],
+                                        'description' => $def['description'],
+                                    ]
+                                );
+                            } catch (Throwable) {
+                                // Ignorar fallos de escritura concurrente
+                            }
+                        }
                     }
                 }
             }
@@ -153,14 +207,21 @@ class AlertThresholdService
             }
 
             foreach ($parameters as $parameter => $val) {
-                $numVal = (float) $val;
-                $unit = $defaults[$group][$parameter]['unit'] ?? 'number';
-                $desc = $defaults[$group][$parameter]['description'] ?? null;
+                $paramName = (string) $parameter;
+                if (! AlertThresholdRegistry::isValidKey($group, $paramName)) {
+                    continue;
+                }
+                if ($val === '' || $val === null || (! is_numeric($val) && ! is_bool($val))) {
+                    continue;
+                }
+                $numVal = is_bool($val) ? ($val ? 1.0 : 0.0) : (float) $val;
+                $unit = $defaults[$group][$paramName]['unit'] ?? 'number';
+                $desc = $defaults[$group][$paramName]['description'] ?? null;
 
                 AlertThreshold::updateOrCreate(
                     [
                         'role_group' => $group,
-                        'parameter' => $parameter,
+                        'parameter' => $paramName,
                     ],
                     [
                         'value_numeric' => $numVal,
@@ -171,8 +232,8 @@ class AlertThresholdService
             }
         }
 
-        // Invalidar caché en memoria RAM de Laravel
-        Cache::forget(self::CACHE_KEY);
+        // Invalidar matriz y todas las cachés derivadas (Fuente::recordar, MapaData)
+        $this->invalidateDerivedCaches();
 
         // Obtener matriz fresca
         $freshMatrix = $this->getAllThresholds();
@@ -199,9 +260,9 @@ class AlertThresholdService
     public function resetToDefaults(): array
     {
         $seeder = new AlertThresholdSeeder;
-        $seeder->run();
+        $seeder->forceResetDefaults();
 
-        Cache::forget(self::CACHE_KEY);
+        $this->invalidateDerivedCaches();
         $freshMatrix = $this->getAllThresholds();
         $notified = $this->notifyDetector($freshMatrix);
 

@@ -7,7 +7,9 @@ namespace App\Data\Ingest;
 use App\Data\Fuente;
 use App\Data\Resultado;
 use App\Services\AlertThresholdService;
+use App\Support\AlertRuleRegistry;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class Diagnostico
 {
@@ -141,72 +143,76 @@ class Diagnostico
             $batteryWarnPct = $this->thresholdService->getForRole($rol, 'battery_warning_pct', 25.0);
             $batteryDaysWarn = (int) $this->thresholdService->getForRole($rol, 'battery_low_days_7d', 2.0);
 
-            // A) Límite de saltos
+            // A) Límite de saltos (solo si hops-high está activa)
             $hopLimit = $node->hop_start_last !== null ? (int) $node->hop_start_last : null;
-            if ($hopLimit !== null && $hopLimit >= $hopCritical) {
-                $hallazgos[] = [
-                    'clave' => 'saltos_excesivos',
-                    'severidad' => 'critico',
-                    'titulo' => 'Límite de saltos excesivo ('.$hopLimit.')',
-                    'descripcion' => 'Tu nodo tiene configurado un límite de saltos superior o igual a '.$hopCritical.', lo que propaga paquetes innecesariamente por toda Andalucía saturando el canal de radio. Se recomienda configurarlo en '.$hopRec.' saltos.',
-                ];
-            } elseif ($hopLimit !== null && $hopLimit >= $hopWarning) {
-                $hallazgos[] = [
-                    'clave' => 'saltos_altos',
-                    'severidad' => 'aviso',
-                    'titulo' => 'Límite de saltos mayor al estándar ('.$hopLimit.')',
-                    'descripcion' => 'Tu nodo emite con '.$hopLimit.' saltos. El estándar de la red es '.$hopRec.' saltos, salvo en zonas remotas o aisladas.',
-                ];
-            }
-
-            // B) Intervalos rápidos
-            foreach ($intervalos as $inv) {
-                $portnum = $inv['portnum'] ?? '';
-                $mediana = $inv['median_interval_s'] !== null ? (float) $inv['median_interval_s'] : null;
-
-                if ($portnum === 'nodeinfo' && $mediana !== null && $mediana < $nodeinfoMin) {
+            if (AlertRuleRegistry::isEnabled('hops-high', $this->thresholdService)) {
+                if ($hopLimit !== null && $hopLimit >= $hopCritical) {
                     $hallazgos[] = [
-                        'clave' => 'nodeinfo_frecuente',
-                        'severidad' => 'aviso',
-                        'titulo' => 'NodeInfo emitido con demasiada frecuencia',
-                        'descripcion' => 'El nodo emite su información cada '.round($mediana / 3600, 1).' horas. En tu grupo de nodos se recomienda un intervalo de '.$nodeinfoRecHours.' horas para no ocupar espectro.',
+                        'clave' => 'saltos_excesivos',
+                        'severidad' => 'critico',
+                        'titulo' => 'Límite de saltos excesivo ('.$hopLimit.')',
+                        'descripcion' => 'Tu nodo tiene configurado un límite de saltos superior o igual a '.$hopCritical.', lo que propaga paquetes innecesariamente por toda Andalucía saturando el canal de radio. Se recomienda configurarlo en '.$hopRec.' saltos.',
                     ];
-                }
-
-                if ($portnum === 'telemetry' && ($inv['variant'] ?? '') === 'device_metrics' && $mediana !== null && $mediana < $telemetryMin) {
+                } elseif ($hopLimit !== null && $hopLimit >= $hopWarning) {
                     $hallazgos[] = [
-                        'clave' => 'telemetria_rapida',
+                        'clave' => 'saltos_altos',
                         'severidad' => 'aviso',
-                        'titulo' => 'Telemetría enviada con frecuencia elevada',
-                        'descripcion' => 'Las métricas del dispositivo se transmiten cada '.round($mediana / 60).' minutos. Se aconseja al menos '.$telemetryMinHours.' a '.$telemetryRecHours.' horas en nodos solares o desactivarla si está enchufado.',
-                    ];
-                }
-
-                if ($portnum === 'telemetry' && in_array(($inv['variant'] ?? ''), ['environment_metrics', 'power_metrics'], true) && $mediana !== null && $mediana < $envMin) {
-                    $hallazgos[] = [
-                        'clave' => 'telemetria_ambiental_rapida',
-                        'severidad' => 'aviso',
-                        'titulo' => 'Telemetría ambiental o de energía demasiado frecuente',
-                        'descripcion' => 'Las métricas secundarias se transmiten cada '.round($mediana / 60).' minutos. Se aconseja al menos '.$envRecHours.' horas o desactivarlas si no hay sensor dedicado.',
-                    ];
-                }
-
-                if ($portnum === 'position' && $mediana !== null && $mediana < $posMin) {
-                    $hallazgos[] = [
-                        'clave' => 'posicion_frecuente',
-                        'severidad' => 'aviso',
-                        'titulo' => 'Posición GPS emitida con demasiada frecuencia',
-                        'descripcion' => 'El nodo difunde posición cada '.round($mediana / 60).' minutos. En tu grupo de rol se recomienda al menos '.round($posMin / 3600, 1).' horas (recomendado '.$posRecHours.' horas en nodos fijos).',
+                        'titulo' => 'Límite de saltos mayor al estándar ('.$hopLimit.')',
+                        'descripcion' => 'Tu nodo emite con '.$hopLimit.' saltos. El estándar de la red es '.$hopRec.' saltos, salvo en zonas remotas o aisladas.',
                     ];
                 }
             }
 
-            // C) Reinicios acumulados en 7 días (separado de reboot_loop_count_10m)
+            // B) Intervalos rápidos (solo si config-intervals está activa)
+            if (AlertRuleRegistry::isEnabled('config-intervals', $this->thresholdService)) {
+                foreach ($intervalos as $inv) {
+                    $portnum = $inv['portnum'] ?? '';
+                    $mediana = $inv['median_interval_s'] !== null ? (float) $inv['median_interval_s'] : null;
+
+                    if ($portnum === 'nodeinfo' && $mediana !== null && $mediana < $nodeinfoMin) {
+                        $hallazgos[] = [
+                            'clave' => 'nodeinfo_frecuente',
+                            'severidad' => 'aviso',
+                            'titulo' => 'NodeInfo emitido con demasiada frecuencia',
+                            'descripcion' => 'El nodo emite su información cada '.round($mediana / 3600, 1).' horas. En tu grupo de nodos se recomienda un intervalo de '.$nodeinfoRecHours.' horas para no ocupar espectro.',
+                        ];
+                    }
+
+                    if ($portnum === 'telemetry' && ($inv['variant'] ?? '') === 'device_metrics' && $mediana !== null && $mediana < $telemetryMin) {
+                        $hallazgos[] = [
+                            'clave' => 'telemetria_rapida',
+                            'severidad' => 'aviso',
+                            'titulo' => 'Telemetría enviada con frecuencia elevada',
+                            'descripcion' => 'Las métricas del dispositivo se transmiten cada '.round($mediana / 60).' minutos. Se aconseja al menos '.$telemetryMinHours.' a '.$telemetryRecHours.' horas en nodos solares o desactivarla si está enchufado.',
+                        ];
+                    }
+
+                    if ($portnum === 'telemetry' && in_array(($inv['variant'] ?? ''), ['environment_metrics', 'power_metrics'], true) && $mediana !== null && $mediana < $envMin) {
+                        $hallazgos[] = [
+                            'clave' => 'telemetria_ambiental_rapida',
+                            'severidad' => 'aviso',
+                            'titulo' => 'Telemetría ambiental o de energía demasiado frecuente',
+                            'descripcion' => 'Las métricas secundarias se transmiten cada '.round($mediana / 60).' minutos. Se aconseja al menos '.$envRecHours.' horas o desactivarlas si no hay sensor dedicado.',
+                        ];
+                    }
+
+                    if ($portnum === 'position' && $mediana !== null && $mediana < $posMin) {
+                        $hallazgos[] = [
+                            'clave' => 'posicion_frecuente',
+                            'severidad' => 'aviso',
+                            'titulo' => 'Posición GPS emitida con demasiada frecuencia',
+                            'descripcion' => 'El nodo difunde posición cada '.round($mediana / 60).' minutos. En tu grupo de rol se recomienda al menos '.round($posMin / 3600, 1).' horas (recomendado '.$posRecHours.' horas en nodos fijos).',
+                        ];
+                    }
+                }
+            }
+
+            // C) Reinicios acumulados en 7 días (solo si reboot-loop está activa)
             $totalReinicios = 0;
             foreach ($reinicios as $reb) {
                 $totalReinicios += (int) ($reb['reboots'] ?? 0);
             }
-            if ($totalReinicios >= $rebootsWeeklyWarn) {
+            if (AlertRuleRegistry::isEnabled('reboot-loop', $this->thresholdService) && $totalReinicios >= $rebootsWeeklyWarn) {
                 $hallazgos[] = [
                     'clave' => 'reboot_loop',
                     'severidad' => $totalReinicios >= ($rebootsWeeklyWarn * 2) ? 'critico' : 'aviso',
@@ -215,14 +221,14 @@ class Diagnostico
                 ];
             }
 
-            // D) Batería baja recurrente
+            // D) Batería baja recurrente (solo si battery-low está activa)
             $diasBateriaBaja = 0;
             foreach ($bateria as $bat) {
                 if (isset($bat['min_level']) && $bat['min_level'] !== null && (float) $bat['min_level'] < $batteryWarnPct) {
                     $diasBateriaBaja++;
                 }
             }
-            if ($diasBateriaBaja >= max(1, $batteryDaysWarn)) {
+            if (AlertRuleRegistry::isEnabled('battery-low', $this->thresholdService) && $diasBateriaBaja >= max(1, $batteryDaysWarn)) {
                 $hallazgos[] = [
                     'clave' => 'bateria_critica',
                     'severidad' => 'aviso',
@@ -231,14 +237,18 @@ class Diagnostico
                 ];
             }
 
-            // E) Rol CLIENT_BASE con firmware >= versión mínima configurada
+            // E) Rol CLIENT_BASE con firmware >= versión mínima configurada (solo si client-base-fw está activa)
             $rol = strtoupper((string) ($node->role ?? ''));
             $firmware = (string) ($node->firmware ?? '');
             $minMaj = (int) $this->thresholdService->getGlobal('client_base_fw_min_major', 2.0);
             $minMin = (int) $this->thresholdService->getGlobal('client_base_fw_min_minor', 7.0);
             $minPat = (int) $this->thresholdService->getGlobal('client_base_fw_min_patch', 17.0);
             $minVerStr = "{$minMaj}.{$minMin}.{$minPat}";
-            if ($rol === 'CLIENT_BASE' && preg_match('/^v?(\d+)\.(\d+)(?:\.(\d+))?/', $firmware, $mFw)) {
+            if (
+                AlertRuleRegistry::isEnabled('client-base-fw', $this->thresholdService)
+                && $rol === 'CLIENT_BASE'
+                && preg_match('/^v?(\d+)\.(\d+)(?:\.(\d+))?/', $firmware, $mFw)
+            ) {
                 $fwMayor = (int) $mFw[1];
                 $fwMenor = (int) $mFw[2];
                 $fwParche = isset($mFw[3]) ? (int) $mFw[3] : 0;
@@ -251,6 +261,43 @@ class Diagnostico
                         'solucion' => 'Config → Dispositivo → Rol → cambiar a CLIENT o CLIENT_MUTE si el nodo no necesita enrutar',
                     ];
                 }
+            }
+
+            // F) Incorporar automáticamente cualquier alerta abierta activa en detector-alertas (escalabilidad regla N+1)
+            $clavesCubiertas = array_column($hallazgos, 'clave');
+            try {
+                $alertasAbiertas = DB::connection('alertas')
+                    ->table('api_alertas')
+                    ->where('nodo', $nodeId)
+                    ->where('estado', 'abierta')
+                    ->get();
+
+                foreach ($alertasAbiertas as $alt) {
+                    $reglaId = (string) ($alt->regla ?? '');
+                    if ($reglaId === '' || ! AlertRuleRegistry::isEnabled($reglaId, $this->thresholdService)) {
+                        continue;
+                    }
+                    $claveAlerta = 'alerta_'.$reglaId;
+                    if (
+                        in_array($claveAlerta, $clavesCubiertas, true)
+                        || ($reglaId === 'client-base-fw' && in_array('client_base_fw', $clavesCubiertas, true))
+                        || ($reglaId === 'hops-high' && (in_array('saltos_excesivos', $clavesCubiertas, true) || in_array('saltos_altos', $clavesCubiertas, true)))
+                    ) {
+                        continue;
+                    }
+                    $infoR = AlertRuleRegistry::info($reglaId, $this->thresholdService);
+                    $riesgo = (string) ($alt->riesgo ?? 'medio');
+                    $hallazgos[] = [
+                        'clave' => $claveAlerta,
+                        'severidad' => $riesgo === 'alto' ? 'critico' : 'aviso',
+                        'titulo' => $infoR['nombre'],
+                        'descripcion' => (string) ($alt->mensaje ?: $infoR['descripcion']),
+                        'solucion' => $infoR['como_solucionar'],
+                    ];
+                    $clavesCubiertas[] = $claveAlerta;
+                }
+            } catch (Throwable) {
+                // Resiliencia si la base de alertas no está disponible en pruebas aisladas
             }
 
             return [

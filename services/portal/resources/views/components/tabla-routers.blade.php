@@ -198,7 +198,7 @@
                                             @elseif($r['battery_level'] !== null)
                                                 <div class="routers-battery-container">
                                                     <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; font-family: var(--fuente-mono, monospace); font-weight: 700; margin-bottom: 0.25rem;">
-                                                        <span style="color: {{ $r['battery_level'] < 20 ? '#f87171' : ($r['battery_level'] < 50 ? '#fbbf24' : '#4ade80') }};">🔋 {{ $r['battery_level'] }}%</span>
+                                                        <span style="color: {{ $r['bateria_color'] === 'red' ? '#f87171' : ($r['bateria_color'] === 'amber' ? '#fbbf24' : '#4ade80') }};">🔋 {{ $r['battery_level'] }}%</span>
                                                         @if($r['voltage'])
                                                             <span style="font-size: 0.7rem; font-weight: normal; opacity: 0.7;">{{ $r['voltage'] }}V</span>
                                                         @endif
@@ -219,7 +219,7 @@
                                                     <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; font-family: var(--fuente-mono, monospace); margin-bottom: 0.25rem;">
                                                         <span style="font-weight: 700; color: var(--color-texto, #f8fafc);">{{ $r['chutil'] }}%</span>
                                                         <span class="routers-chip-{{ $r['chutil_color'] }}" style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase;">
-                                                            {{ $r['chutil'] < 20 ? __('admin.widgets.routers.chutil_light') : ($r['chutil'] < 40 ? __('admin.widgets.routers.chutil_moderate') : __('admin.widgets.routers.chutil_heavy')) }}
+                                                            {{ $r['chutil_color'] === 'green' ? __('admin.widgets.routers.chutil_light') : ($r['chutil_color'] === 'amber' ? __('admin.widgets.routers.chutil_moderate') : __('admin.widgets.routers.chutil_heavy')) }}
                                                         </span>
                                                     </div>
                                                     <div class="routers-progress-track">
@@ -314,7 +314,7 @@
                                         @elseif($r['battery_level'] !== null)
                                             <div class="routers-battery-container">
                                                 <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; font-family: var(--fuente-mono, monospace); font-weight: 700; margin-bottom: 0.25rem;">
-                                                    <span style="color: {{ $r['battery_level'] < 20 ? '#f87171' : ($r['battery_level'] < 50 ? '#fbbf24' : '#4ade80') }};">🔋 {{ $r['battery_level'] }}%</span>
+                                                    <span style="color: {{ $r['bateria_color'] === 'red' ? '#f87171' : ($r['bateria_color'] === 'amber' ? '#fbbf24' : '#4ade80') }};">🔋 {{ $r['battery_level'] }}%</span>
                                                     @if($r['voltage'])
                                                         <span style="font-size: 0.7rem; font-weight: normal; opacity: 0.7;">{{ $r['voltage'] }}V</span>
                                                     @endif
@@ -333,7 +333,7 @@
                                                 <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; font-family: var(--fuente-mono, monospace); margin-bottom: 0.25rem;">
                                                     <span style="font-weight: 700; color: var(--color-texto, #f8fafc);">{{ $r['chutil'] }}%</span>
                                                     <span class="routers-chip-{{ $r['chutil_color'] }}" style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase;">
-                                                        {{ $r['chutil'] < 20 ? __('admin.widgets.routers.chutil_light') : ($r['chutil'] < 40 ? __('admin.widgets.routers.chutil_moderate') : __('admin.widgets.routers.chutil_heavy')) }}
+                                                        {{ $r['chutil_color'] === 'green' ? __('admin.widgets.routers.chutil_light') : ($r['chutil_color'] === 'amber' ? __('admin.widgets.routers.chutil_moderate') : __('admin.widgets.routers.chutil_heavy')) }}
                                                     </span>
                                                 </div>
                                                 <div class="routers-progress-track">

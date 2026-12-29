@@ -11,6 +11,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use PhpMqtt\Client\ConnectionSettings;
 use PhpMqtt\Client\MqttClient;
 use Throwable;
@@ -127,13 +128,21 @@ class ComprobarServicios
                                     || ($portalVersion > 0 && $detectorVersion < $portalVersion)
                                     || ($detectorRoutersCount !== null && $detectorRoutersCount !== $expectedRoutersCount)
                                 ) {
-                                    $thresholdService->notifyDetector(
+                                    $synced = $thresholdService->notifyDetector(
                                         $thresholdService->getAllThresholds(),
                                         $portalVersion > 0 ? $portalVersion : null
                                     );
+                                    if (! $synced) {
+                                        Log::warning(
+                                            'ComprobarServicios: falló la sincronización de umbrales con detector-alertas (revisar INTERNAL_API_SECRET y conectividad)'
+                                        );
+                                    }
                                 }
                             } catch (Throwable $e) {
-                                // Silencioso: no interrumpir la auditoría de salud por fallo de sincronización
+                                Log::warning(
+                                    'ComprobarServicios: excepción al sincronizar umbrales con detector-alertas',
+                                    ['error' => $e->getMessage()]
+                                );
                             }
                         }
                     } else {

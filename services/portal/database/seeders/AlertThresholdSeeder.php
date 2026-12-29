@@ -216,11 +216,39 @@ class AlertThresholdSeeder extends Seeder
     ];
 
     /**
-     * Ejecuta el seeder.
+     * Ejecuta el seeder de forma segura e idempotente (no sobrescribe calibraciones previas en producción).
      */
     public function run(): void
     {
         foreach (self::DEFAULTS as $group => $parameters) {
+            foreach ($parameters as $parameter => $data) {
+                AlertThreshold::firstOrCreate(
+                    [
+                        'role_group' => $group,
+                        'parameter' => $parameter,
+                    ],
+                    [
+                        'value_numeric' => $data['value'],
+                        'unit' => $data['unit'],
+                        'description' => $data['description'],
+                    ]
+                );
+            }
+        }
+    }
+
+    /**
+     * Restablece forzosamente todos los valores a fábrica y elimina parámetros obsoletos.
+     */
+    public function forceResetDefaults(): void
+    {
+        foreach (self::DEFAULTS as $group => $parameters) {
+            $validParams = array_keys($parameters);
+            AlertThreshold::query()
+                ->where('role_group', $group)
+                ->whereNotIn('parameter', $validParams)
+                ->delete();
+
             foreach ($parameters as $parameter => $data) {
                 AlertThreshold::updateOrCreate(
                     [

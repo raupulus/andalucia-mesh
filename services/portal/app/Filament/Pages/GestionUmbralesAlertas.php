@@ -6,6 +6,7 @@ namespace App\Filament\Pages;
 
 use App\Models\AlertThreshold;
 use App\Services\AlertThresholdService;
+use App\Support\AlertThresholdRegistry;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -101,7 +102,27 @@ class GestionUmbralesAlertas extends Page
      */
     public function save(AlertThresholdService $service): void
     {
-        $this->validateThresholds();
+        try {
+            $this->validateThresholds();
+        } catch (ValidationException $e) {
+            $errors = $e->errors();
+            $firstKey = (string) (array_key_first($errors) ?? '');
+            $firstMessages = $errors[$firstKey] ?? [];
+            $firstMsg = (string) ($firstMessages[0] ?? __('admin.alert_thresholds.validation_error_title'));
+
+            $targetTab = AlertThresholdRegistry::tabForErrorKey($firstKey);
+            if ($targetTab !== null && in_array($targetTab, self::TABS, true)) {
+                $this->activeTab = $targetTab;
+            }
+
+            Notification::make()
+                ->title(__('admin.alert_thresholds.validation_error_title'))
+                ->body($firstMsg)
+                ->danger()
+                ->send();
+
+            throw $e;
+        }
 
         $resultado = $service->saveThresholds($this->umbrales);
         $this->umbrales = $this->normalizarMatrizFormulario($service->getAllThresholds());
@@ -405,186 +426,7 @@ class GestionUmbralesAlertas extends Page
      */
     protected function validateThresholds(): void
     {
-        // 1. Ningún parámetro numérico de ningún bloque puede ser negativo
-        foreach (AlertThreshold::GROUPS as $group) {
-            foreach (($this->umbrales[$group] ?? []) as $paramKey => $val) {
-                if (is_numeric($val) && (float) $val < 0) {
-                    throw ValidationException::withMessages([
-                        "umbrales.{$group}.{$paramKey}" => __('admin.alert_thresholds.validation_positive'),
-                    ]);
-                }
-            }
-        }
-
-        // 2. Validación cruzada de los 3 grupos de roles
-        foreach (AlertThreshold::ROLE_GROUPS as $group) {
-            $params = $this->umbrales[$group] ?? [];
-
-            $hopRec = (float) ($params['hop_limit_recommended'] ?? 0);
-            $hopWarn = (float) ($params['hop_limit_warning'] ?? 0);
-            $hopCrit = (float) ($params['hop_limit_critical'] ?? 0);
-
-            foreach ([
-                'hop_limit_recommended' => $hopRec,
-                'hop_limit_warning' => $hopWarn,
-                'hop_limit_critical' => $hopCrit,
-            ] as $hopKey => $hopVal) {
-                if ($hopVal < 1 || $hopVal > 7) {
-                    throw ValidationException::withMessages([
-                        "umbrales.{$group}.{$hopKey}" => __('admin.alert_thresholds.validation_hops_range'),
-                    ]);
-                }
-            }
-
-            if ($hopRec > $hopWarn) {
-                throw ValidationException::withMessages([
-                    "umbrales.{$group}.hop_limit_recommended" => __('admin.alert_thresholds.validation_hops_rec_order'),
-                ]);
-            }
-            if ($hopWarn > $hopCrit) {
-                throw ValidationException::withMessages([
-                    "umbrales.{$group}.hop_limit_warning" => __('admin.alert_thresholds.validation_hops_order'),
-                ]);
-            }
-
-            $batWarn = (float) ($params['battery_warning_pct'] ?? 0);
-            $batCrit = (float) ($params['battery_critical_pct'] ?? 0);
-            $batRes = (float) ($params['battery_resolution_pct'] ?? 0);
-            $sunset = (float) ($params['sunset_battery_min_pct'] ?? 0);
-
-            foreach ([
-                'battery_warning_pct' => $batWarn,
-                'battery_critical_pct' => $batCrit,
-                'battery_resolution_pct' => $batRes,
-                'sunset_battery_min_pct' => $sunset,
-            ] as $batKey => $batVal) {
-                if ($batVal < 0 || $batVal > 100) {
-                    throw ValidationException::withMessages([
-                        "umbrales.{$group}.{$batKey}" => __('admin.alert_thresholds.validation_percent_range'),
-                    ]);
-                }
-            }
-
-            if ($batWarn < $batCrit) {
-                throw ValidationException::withMessages([
-                    "umbrales.{$group}.battery_warning_pct" => __('admin.alert_thresholds.validation_battery_order'),
-                ]);
-            }
-
-            if ($batRes < $batWarn) {
-                throw ValidationException::withMessages([
-                    "umbrales.{$group}.battery_resolution_pct" => __('admin.alert_thresholds.validation_battery_res'),
-                ]);
-            }
-
-            $silWarn = (float) ($params['silence_warning_h'] ?? 0);
-            $silCrit = (float) ($params['silence_critical_h'] ?? 0);
-            if ($silCrit > 0 && $silWarn > $silCrit) {
-                throw ValidationException::withMessages([
-                    "umbrales.{$group}.silence_warning_h" => __('admin.alert_thresholds.validation_silence_order'),
-                ]);
-            }
-
-            $reb5m = (float) ($params['reboot_loop_count_5m'] ?? 0);
-            $reb10m = (float) ($params['reboot_loop_count_10m'] ?? 0);
-            if ($reb5m > $reb10m) {
-                throw ValidationException::withMessages([
-                    "umbrales.{$group}.reboot_loop_count_5m" => __('admin.alert_thresholds.validation_reboots_order'),
-                ]);
-            }
-
-            foreach ([
-                ['nodeinfo_interval_min_s', 'nodeinfo_interval_recommended_s', 'validation_nodeinfo_order'],
-                ['telemetry_interval_min_s', 'telemetry_interval_recommended_s', 'validation_telemetry_order'],
-                ['environment_interval_min_s', 'environment_interval_recommended_s', 'validation_environment_order'],
-                ['position_interval_min_s', 'position_interval_recommended_s', 'validation_position_order'],
-            ] as [$minKey, $recKey, $msgKey]) {
-                $minVal = (float) ($params[$minKey] ?? 0);
-                $recVal = (float) ($params[$recKey] ?? 0);
-                if ($minVal > $recVal) {
-                    throw ValidationException::withMessages([
-                        "umbrales.{$group}.{$minKey}" => __("admin.alert_thresholds.{$msgKey}"),
-                    ]);
-                }
-            }
-        }
-
-        // 3. Validación cruzada de reglas globales
-        $g = $this->umbrales[AlertThreshold::GROUP_GLOBAL] ?? [];
-        if ($g === []) {
-            return;
-        }
-
-        foreach ([
-            'chutil_low_pct', 'chutil_med_pct', 'chutil_high_pct', 'chutil_resolve_pct',
-            'airtime_low_pct', 'airtime_med_pct', 'airtime_high_pct', 'airtime_resolve_pct',
-        ] as $pctKey) {
-            $pctVal = (float) ($g[$pctKey] ?? 0);
-            if ($pctVal < 0 || $pctVal > 100) {
-                throw ValidationException::withMessages([
-                    "umbrales.global.{$pctKey}" => __('admin.alert_thresholds.validation_percent_range'),
-                ]);
-            }
-        }
-
-        if (
-            (float) ($g['chutil_resolve_pct'] ?? 0) > (float) ($g['chutil_low_pct'] ?? 0)
-            || (float) ($g['chutil_low_pct'] ?? 0) > (float) ($g['chutil_med_pct'] ?? 0)
-            || (float) ($g['chutil_med_pct'] ?? 0) > (float) ($g['chutil_high_pct'] ?? 0)
-        ) {
-            throw ValidationException::withMessages([
-                'umbrales.global.chutil_low_pct' => __('admin.alert_thresholds.validation_global_ladder'),
-            ]);
-        }
-
-        if (
-            (float) ($g['airtime_resolve_pct'] ?? 0) > (float) ($g['airtime_low_pct'] ?? 0)
-            || (float) ($g['airtime_low_pct'] ?? 0) > (float) ($g['airtime_med_pct'] ?? 0)
-            || (float) ($g['airtime_med_pct'] ?? 0) > (float) ($g['airtime_high_pct'] ?? 0)
-        ) {
-            throw ValidationException::withMessages([
-                'umbrales.global.airtime_low_pct' => __('admin.alert_thresholds.validation_global_ladder'),
-            ]);
-        }
-
-        $sunsetHour = (float) ($g['sunset_battery_hour'] ?? 20);
-        if ($sunsetHour < 0 || $sunsetHour > 23) {
-            throw ValidationException::withMessages([
-                'umbrales.global.sunset_battery_hour' => __('admin.alert_thresholds.validation_hour_range'),
-            ]);
-        }
-
-        $uniqueBytes = (float) ($g['key_security_min_unique_bytes'] ?? 16);
-        if ($uniqueBytes < 1 || $uniqueBytes > 32) {
-            throw ValidationException::withMessages([
-                'umbrales.global.key_security_min_unique_bytes' => __('admin.alert_thresholds.validation_key_bytes_range'),
-            ]);
-        }
-
-        foreach ([
-            ['reboot_loop_window_med_min', 'reboot_loop_window_high_min'],
-            ['text_flood_low', 'text_flood_med'],
-            ['text_flood_med', 'text_flood_high'],
-            ['position_flood_5m_low', 'position_flood_10m_med'],
-            ['position_flood_10m_med', 'position_flood_15m_high'],
-            ['poll_abuse_low', 'poll_abuse_med'],
-            ['poll_abuse_med', 'poll_abuse_high'],
-            ['traceroute_flood_med', 'traceroute_flood_high'],
-            ['private_chaff_10m_med', 'private_chaff_1h_med'],
-            ['private_chaff_1h_med', 'private_chaff_1h_high'],
-            ['flood_med_min', 'flood_high_min'],
-            ['flood_med_factor', 'flood_high_factor'],
-            ['gateway_offline_med_min', 'gateway_offline_high_min'],
-            ['router_moving_resolve_km', 'router_moving_km'],
-            ['router_cluster_resolve_routers', 'router_cluster_min_routers'],
-            ['asymmetric_link_resolve_db', 'asymmetric_link_delta_db'],
-        ] as [$lowerKey, $higherKey]) {
-            if ((float) ($g[$lowerKey] ?? 0) > (float) ($g[$higherKey] ?? 0)) {
-                throw ValidationException::withMessages([
-                    "umbrales.global.{$lowerKey}" => __('admin.alert_thresholds.validation_global_ladder'),
-                ]);
-            }
-        }
+        AlertThresholdRegistry::validateMatrix($this->umbrales);
     }
 
     /**

@@ -6,6 +6,7 @@ namespace App\Data\Ingest;
 
 use App\Data\Fuente;
 use App\Data\Resultado;
+use App\Services\AlertThresholdService;
 use Illuminate\Support\Facades\DB;
 
 class Provincias
@@ -106,12 +107,20 @@ class Provincias
             $filaFuera = $conteos->get('FUERA');
             $outsideAndalucia = $filaFuera ? (int) $filaFuera->nodes : 0;
 
+            $ts = app(AlertThresholdService::class);
+
             return [
                 'window' => $ventana,
                 'load_window' => $ventana,
                 'total_andalucia' => $totalAndalucia,
                 'andalucia_avg' => $datosCarga['andalucia_avg'] ?? null,
                 'outside_andalucia' => $outsideAndalucia,
+                'thresholds' => [
+                    'chutil_low_pct' => $ts->getGlobal('chutil_low_pct', 20.0),
+                    'chutil_high_pct' => $ts->getGlobal('chutil_high_pct', 40.0),
+                    'chutil_weight_routers' => $ts->getGlobal('chutil_weight_routers', 0.6),
+                    'chutil_weight_clients' => $ts->getGlobal('chutil_weight_clients', 0.4),
+                ],
                 'provinces' => $listaProvincias,
                 'notes' => [
                     'Solo cuenta nodos con posición recibida con OK to MQTT activo.',

@@ -104,13 +104,13 @@ class MallaStatsOverviewWidget extends BaseWidget
             $chUtilVal = round((float) $chUtilAvg, 1).'%';
             if ($chUtilAvg <= $chutilLowPct) {
                 $chColor = 'success';
-                $chDesc = __('admin.widgets.stats.chutil_light');
+                $chDesc = __('admin.widgets.stats.chutil_light', ['low' => $chutilLowPct]);
             } elseif ($chUtilAvg < $chutilHighPct) {
                 $chColor = 'warning';
-                $chDesc = __('admin.widgets.stats.chutil_moderate');
+                $chDesc = __('admin.widgets.stats.chutil_moderate', ['low' => $chutilLowPct, 'high' => $chutilHighPct]);
             } else {
                 $chColor = 'danger';
-                $chDesc = __('admin.widgets.stats.chutil_heavy');
+                $chDesc = __('admin.widgets.stats.chutil_heavy', ['high' => $chutilHighPct]);
             }
             if ($picoProvincia && $picoMax > 0) {
                 $chDesc .= __('admin.widgets.stats.chutil_peak', ['peak' => $picoMax, 'province' => $picoProvincia]);
@@ -135,13 +135,13 @@ class MallaStatsOverviewWidget extends BaseWidget
             $txVal = "{$avgTx}% TX";
             if ($avgTx <= $airLowPct) {
                 $txColor = 'success';
-                $txDesc = __('admin.widgets.stats.tx_optimal');
+                $txDesc = __('admin.widgets.stats.tx_optimal', ['low' => $airLowPct]);
             } elseif ($avgTx <= $airHighPct) {
                 $txColor = 'warning';
-                $txDesc = __('admin.widgets.stats.tx_moderate');
+                $txDesc = __('admin.widgets.stats.tx_moderate', ['low' => $airLowPct, 'high' => $airHighPct]);
             } else {
                 $txColor = 'danger';
-                $txDesc = __('admin.widgets.stats.tx_high');
+                $txDesc = __('admin.widgets.stats.tx_high', ['high' => $airHighPct]);
             }
         } else {
             $txVal = __('admin.widgets.stats.no_data');
@@ -175,7 +175,7 @@ class MallaStatsOverviewWidget extends BaseWidget
         $routersVal = trans_choice('admin.widgets.stats.routers_count', $totalRouters, ['count' => $totalRouters]);
         if ($criticos > 0) {
             $batColor = 'danger';
-            $batDesc = __('admin.widgets.stats.battery_critical', ['count' => $criticos]);
+            $batDesc = __('admin.widgets.stats.battery_critical', ['count' => $criticos, 'crit' => $batCritPct]);
         } elseif ($enBateria > 0) {
             $batMin = ! empty($bateriasValidas) ? min($bateriasValidas) : 100;
             $batColor = $batMin < $batWarnPct ? 'warning' : 'success';
