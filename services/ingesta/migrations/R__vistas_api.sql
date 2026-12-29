@@ -691,19 +691,40 @@ GROUP BY 1, 2, 3;
 
 -- 8. Vistas de diagnóstico personal ("Revisa tu nodo")
 
--- 8.1 api_node_intervals (intervalos típicos entre emisiones por tipo y variante)
+-- 8.1 api_node_intervals (intervalos medianos reales entre emisiones broadcast por tipo y variante)
 CREATE OR REPLACE VIEW api_node_intervals AS
+WITH ordered_broadcasts AS (
+    SELECT
+        p.from_id AS node_id,
+        COALESCE(p.portnum, 'other') AS portnum,
+        COALESCE(p.variant, 'default') AS variant,
+        p.rx_first,
+        EXTRACT(
+            EPOCH FROM (
+                p.rx_first - LAG(p.rx_first) OVER (
+                    PARTITION BY p.from_id, COALESCE(p.portnum, 'other'), COALESCE(p.variant, 'default')
+                    ORDER BY p.rx_first
+                )
+            )
+        ) AS delta_s
+    FROM packet p
+    WHERE p.rx_first >= (now() - INTERVAL '7 days')
+      AND p.to_id = '^all'
+      AND COALESCE(p.portnum, 'other') != 'map_report'
+)
 SELECT
-    p.from_id AS node_id,
-    COALESCE(p.portnum, 'other') AS portnum,
-    COALESCE(p.variant, 'default') AS variant,
+    ob.node_id,
+    ob.portnum,
+    ob.variant,
     count(*)::integer AS broadcasts,
-    round(
-        (EXTRACT(EPOCH FROM (max(p.rx_first) - min(p.rx_first))) / NULLIF(count(*) - 1, 0))::numeric,
-        1
-    )::real AS median_interval_s
-FROM packet p
-WHERE p.rx_first >= (now() - INTERVAL '7 days')
+    CASE
+        WHEN count(*) >= 3 THEN round(
+            (percentile_cont(0.5) WITHIN GROUP (ORDER BY ob.delta_s) FILTER (WHERE ob.delta_s > 0))::numeric,
+            1
+        )::real
+        ELSE NULL::real
+    END AS median_interval_s
+FROM ordered_broadcasts ob
 GROUP BY 1, 2, 3;
 
 -- 8.2 api_node_battery_daily (histórico diario de batería)

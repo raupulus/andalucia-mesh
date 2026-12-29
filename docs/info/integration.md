@@ -243,7 +243,7 @@ Roles de solo lectura (únicas lecturas cruzadas permitidas):
 |---|---|---|---|
 | `api_nodes` | Nodo | `id`, `short_name`, `long_name`, `role`, `hw_model`, `firmware`, `province`, `last_position_at`, `position_precision_m`, `border_uncertain`, `hop_start_last`, `is_gateway`, `first_seen`, `last_seen` | Mapa, búsqueda, diagnóstico |
 | `api_map_nodes` | Nodo con coordenadas válidas | `id`, `node_num`, `short_name`, `long_name`, `role`, `hw_model`, `firmware`, `latitude`, `longitude`, `position_precision_m`, `position_source`, `last_position_at`, `province`, `border_uncertain`, `hop_start_last`, `hops_min_last`, `is_gateway`, `is_router`, `battery_level`, `voltage`, `channel_utilization`, `air_util_tx`, `first_seen`, `last_seen`, `heard_by` | Mapa interactivo de la red (`/mapa`) |
-| `api_province_load` | Nodo con provincia y rol router, `CLIENT` o `CLIENT_BASE` (sin `CLIENT_MUTE`) | `node_id`, `province`, `role`, `grupo` (`router`, `cliente`), `channel_utilization`, `measured_at` (último dato de 12 h) | Saturación del mapa, `summary` |
+| `api_province_load` | Nodo con provincia y rol router, `CLIENT` o `CLIENT_BASE` (sin `CLIENT_MUTE`) | `node_id`, `province`, `role`, `grupo` (`router`, `cliente`), `channel_utilization`, `measured_at` (horizonte de 30 días en vista; el portal filtra por defecto a las últimas 12 h en portada y `summary`) | Saturación del mapa, `summary` |
 | `api_routers` | Router (roles de `INFRA_ROLES`) visto en 7 días | `id`, nombres, `role`, `province`, `battery_level`, `voltage`, `battery_at`, `channel_utilization`, `air_util_tx`, `metrics_at`, `last_seen` | `/routers`, `/battery`, `/status` |
 | `api_gateways` | Gateway | `id`, nombres, `last_message_at`, `typical_interval_s`, `packets_last_hour`, `unique_nodes_24h` | Panel, `summary` |
 | `api_summary` | — (una fila) | `nodes_active_24h`, `nodes_active_7d`, `routers_active_24h`, `gateways_publishing` (mensaje en los últimos 15 min), `packets_last_hour`, `generated_at` | `summary` |
@@ -402,4 +402,4 @@ services/             portal/, ingesta/, detector-alertas/, bot-telegram/, bot-d
 - Sin secretos ni `.env` reales en git. Commits sin firmas de atribución de herramientas.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-15
+> Creado: 2026-10-07 · Última revisión: 2026-12-29

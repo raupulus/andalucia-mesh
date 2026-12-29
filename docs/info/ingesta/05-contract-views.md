@@ -76,7 +76,7 @@ Uso en el mapa interactivo: renderizado de alto rendimiento en Canvas Leaflet co
 | `node_id` | text | Nodo con `role` en `{{INFRA_ROLES}}`, `CLIENT` o `CLIENT_BASE` (`CLIENT_MUTE` y resto de roles fuera; ser gateway no cambia nada) |
 | `province` | text | Solo los 8 códigos ISO (sin `FUERA` ni null) |
 | `channel_utilization` | real | `node.channel_utilization` |
-| `measured_at` | timestamptz | `node.metrics_at`, solo si ≥ `now() − 30 días` (el portal filtra la ventana solicitada, por defecto `30m`) |
+| `measured_at` | timestamptz | `node.metrics_at`, solo si ≥ `now() − 30 días` (el portal filtra la ventana solicitada: `12h` por defecto en portada y `/stats/summary`, o `30m`..`30d` en `/stats/provinces`) |
 | `grupo` | text | `router` (rol en `{{INFRA_ROLES}}`) o `cliente` (`CLIENT` y `CLIENT_BASE`, mismo grupo) |
 | **+** `role`, **+** `is_gateway`, **+** `air_util_tx` | | |
 
@@ -155,7 +155,7 @@ Columnas comunes: `bucket_start` timestamptz, `granularity` text, `subject_id` t
 
 ### Diagnóstico ("Revisa tu nodo" y modal del mapa)
 
-**`api_node_intervals`** — nodo × tipo × variante, 7 días: `node_id` text, `portnum` text, **+** `variant` text (variante de telemetría; null en otros tipos), `broadcasts` integer, `median_interval_s` real, **+** `last_at` timestamptz. Origen `packet` con `from_id = node_id`, `to_id = '^all'`, `rx_first ≥ now() − 7 días`, sin map reports; mediana (`percentile_cont(0.5)`) de los intervalos entre `rx_first` consecutivos; null con menos de 2 emisiones. El portal compara `telemetry`/`device_metrics`, `nodeinfo` y `position` con las recomendaciones.
+**`api_node_intervals`** — nodo × tipo × variante, 7 días: `node_id` text, `portnum` text, **+** `variant` text (variante de telemetría o `'default'`), `broadcasts` integer, `median_interval_s` real. Origen `packet` con `from_id = node_id`, `to_id = '^all'`, `rx_first ≥ now() − 7 días`, excluyendo `map_report`; mediana real (`percentile_cont(0.5)`) sobre los intervalos positivos (`delta_s > 0`) entre `rx_first` consecutivos (`LAG`); `NULL` cuando hay menos de 3 emisiones (`count(*) < 3`, es decir, menos de 2 intervalos) para evitar falsos positivos en encendidos puntuales. El portal compara `telemetry` (`device_metrics`, `environment_metrics`), `nodeinfo` y `position` con los umbrales dinámicos de su grupo de rol.
 
 **`api_node_battery_daily`** — nodo × día local, 7 días (hoy incluido): `node_id`, `day` date, `min_level` smallint, `avg_level` real, `readings` integer, `readings_below_40` integer, **+** `max_level` smallint, **+** `powered_readings` integer. Origen `agg_telemetry_day`; solo lecturas válidas en mínimos, medias y recuentos.
 
@@ -235,5 +235,5 @@ Las vistas de esta página. Quitar o renombrar una columna exige cambiar antes `
 - **Dado** el rol lector, **cuando** consulta `api_node_intervals` de un nodo, **entonces** obtiene una fila por tipo (y por variante en telemetría).
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-13
+> Creado: 2026-10-07 · Última revisión: 2026-12-29
 

@@ -1,5 +1,7 @@
 """Pruebas unitarias para el gestor y parser de migraciones SQL (migrations.py)."""
 
+from pathlib import Path
+
 from src.migrations import (
     split_sql_statements,
     compute_sha256,
@@ -72,3 +74,24 @@ def test_template_rendering() -> None:
     assert "'ROUTER', 'ROUTER_LATE', 'REPEATER'" in rendered
     assert "{{TZ}}" not in rendered
     assert "{{INFRA_ROLES}}" not in rendered
+
+
+def test_vistas_api_sql_intervals_median_contract() -> None:
+    """Verifica que R__vistas_api.sql parsee limpio y calcule la mediana real en api_node_intervals."""
+    sql_path = Path(__file__).resolve().parent.parent / "migrations" / "R__vistas_api.sql"
+    raw_sql = sql_path.read_text(encoding="utf-8")
+    runner = MigrationRunner(
+        db_pool=None,  # type: ignore
+        migrations_dir=str(sql_path.parent),
+        tz="Europe/Madrid",
+        infra_roles=["ROUTER", "ROUTER_LATE", "REPEATER"],
+    )
+    rendered = runner._render_template(raw_sql)
+    stmts = split_sql_statements(rendered)
+    assert len(stmts) >= 20
+
+    intervals_stmt = next((s for s in stmts if "CREATE OR REPLACE VIEW api_node_intervals" in s), None)
+    assert intervals_stmt is not None
+    assert "percentile_cont(0.5)" in intervals_stmt
+    assert "p.to_id = '^all'" in intervals_stmt
+    assert "count(*) >= 3" in intervals_stmt
