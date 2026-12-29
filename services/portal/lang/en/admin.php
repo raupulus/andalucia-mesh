@@ -484,7 +484,7 @@ return [
         'config_tx_label' => 'TX Power (dBm)',
         'btn_save_tx' => 'Save TX Power',
         'config_node_info_title' => 'NodeInfo Broadcast Interval',
-        'config_node_info_desc' => 'Frequency at which the repeater broadcasts identity to the mesh. For strategic routers 10800s (3h) or more is recommended to save airtime.',
+        'config_node_info_desc' => 'Frequency at which the repeater broadcasts identity to the mesh. For strategic routers 259200s (72h, minimum 24h) is recommended to save airtime.',
         'config_node_info_label' => 'Broadcast Interval (seconds)',
         'btn_save_node_info' => 'Save NodeInfo Interval',
         'config_device_metrics_title' => 'Device Metrics Interval',

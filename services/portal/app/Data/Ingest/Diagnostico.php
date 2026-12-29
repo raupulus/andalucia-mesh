@@ -129,8 +129,17 @@ class Diagnostico
             $telemetryMinHours = round($telemetryMin / 3600, 1);
             $telemetryRecHours = round($telemetryRec / 3600, 1);
 
-            $rebootCritCount = (int) $this->thresholdService->getForRole($rol, 'reboot_loop_count_10m', 5.0);
+            $envMin = $this->thresholdService->getForRole($rol, 'environment_interval_min_s', 7200.0);
+            $envRec = $this->thresholdService->getForRole($rol, 'environment_interval_recommended_s', 14400.0);
+            $envRecHours = round($envRec / 3600, 1);
+
+            $posMin = $this->thresholdService->getForRole($rol, 'position_interval_min_s', 43200.0);
+            $posRec = $this->thresholdService->getForRole($rol, 'position_interval_recommended_s', 259200.0);
+            $posRecHours = round($posRec / 3600, 1);
+
+            $rebootsWeeklyWarn = (int) $this->thresholdService->getForRole($rol, 'reboots_weekly_warning', 7.0);
             $batteryWarnPct = $this->thresholdService->getForRole($rol, 'battery_warning_pct', 25.0);
+            $batteryDaysWarn = (int) $this->thresholdService->getForRole($rol, 'battery_low_days_7d', 2.0);
 
             // A) Límite de saltos
             $hopLimit = $node->hop_start_last !== null ? (int) $node->hop_start_last : null;
@@ -172,19 +181,37 @@ class Diagnostico
                         'descripcion' => 'Las métricas del dispositivo se transmiten cada '.round($mediana / 60).' minutos. Se aconseja al menos '.$telemetryMinHours.' a '.$telemetryRecHours.' horas en nodos solares o desactivarla si está enchufado.',
                     ];
                 }
+
+                if ($portnum === 'telemetry' && in_array(($inv['variant'] ?? ''), ['environment_metrics', 'power_metrics'], true) && $mediana !== null && $mediana < $envMin) {
+                    $hallazgos[] = [
+                        'clave' => 'telemetria_ambiental_rapida',
+                        'severidad' => 'aviso',
+                        'titulo' => 'Telemetría ambiental o de energía demasiado frecuente',
+                        'descripcion' => 'Las métricas secundarias se transmiten cada '.round($mediana / 60).' minutos. Se aconseja al menos '.$envRecHours.' horas o desactivarlas si no hay sensor dedicado.',
+                    ];
+                }
+
+                if ($portnum === 'position' && $mediana !== null && $mediana < $posMin) {
+                    $hallazgos[] = [
+                        'clave' => 'posicion_frecuente',
+                        'severidad' => 'aviso',
+                        'titulo' => 'Posición GPS emitida con demasiada frecuencia',
+                        'descripcion' => 'El nodo difunde posición cada '.round($mediana / 60).' minutos. En tu grupo de rol se recomienda al menos '.round($posMin / 3600, 1).' horas (recomendado '.$posRecHours.' horas en nodos fijos).',
+                    ];
+                }
             }
 
-            // C) Bucles de reinicio
+            // C) Reinicios acumulados en 7 días (separado de reboot_loop_count_10m)
             $totalReinicios = 0;
             foreach ($reinicios as $reb) {
                 $totalReinicios += (int) ($reb['reboots'] ?? 0);
             }
-            if ($totalReinicios >= $rebootCritCount) {
+            if ($totalReinicios >= $rebootsWeeklyWarn) {
                 $hallazgos[] = [
                     'clave' => 'reboot_loop',
-                    'severidad' => 'critico',
-                    'titulo' => 'Posible bucle de reinicio detectado',
-                    'descripcion' => "Se han registrado {$totalReinicios} reinicios en los últimos 7 días. Comprueba la estabilidad de la alimentación o actualiza el firmware a la última beta estable.",
+                    'severidad' => $totalReinicios >= ($rebootsWeeklyWarn * 2) ? 'critico' : 'aviso',
+                    'titulo' => 'Reinicios frecuentes en la última semana',
+                    'descripcion' => "Se han registrado {$totalReinicios} reinicios en los últimos 7 días (umbral {$rebootsWeeklyWarn}). Comprueba la estabilidad de la alimentación o actualiza el firmware a la última beta estable.",
                 ];
             }
 
@@ -195,7 +222,7 @@ class Diagnostico
                     $diasBateriaBaja++;
                 }
             }
-            if ($diasBateriaBaja >= 2) {
+            if ($diasBateriaBaja >= max(1, $batteryDaysWarn)) {
                 $hallazgos[] = [
                     'clave' => 'bateria_critica',
                     'severidad' => 'aviso',
@@ -204,19 +231,23 @@ class Diagnostico
                 ];
             }
 
-            // E) Rol CLIENT_BASE con firmware >= 2.7.17
+            // E) Rol CLIENT_BASE con firmware >= versión mínima configurada
             $rol = strtoupper((string) ($node->role ?? ''));
             $firmware = (string) ($node->firmware ?? '');
+            $minMaj = (int) $this->thresholdService->getGlobal('client_base_fw_min_major', 2.0);
+            $minMin = (int) $this->thresholdService->getGlobal('client_base_fw_min_minor', 7.0);
+            $minPat = (int) $this->thresholdService->getGlobal('client_base_fw_min_patch', 17.0);
+            $minVerStr = "{$minMaj}.{$minMin}.{$minPat}";
             if ($rol === 'CLIENT_BASE' && preg_match('/^v?(\d+)\.(\d+)(?:\.(\d+))?/', $firmware, $mFw)) {
                 $fwMayor = (int) $mFw[1];
                 $fwMenor = (int) $mFw[2];
                 $fwParche = isset($mFw[3]) ? (int) $mFw[3] : 0;
-                if ([$fwMayor, $fwMenor, $fwParche] >= [2, 7, 17]) {
+                if ([$fwMayor, $fwMenor, $fwParche] >= [$minMaj, $minMin, $minPat]) {
                     $hallazgos[] = [
                         'clave' => 'client_base_fw',
                         'severidad' => 'aviso',
-                        'titulo' => 'CLIENT_BASE en firmware ≥ 2.7.17 actúa como ROUTER_LATE',
-                        'descripcion' => 'A partir del firmware 2.7.17, el rol CLIENT_BASE introduce retardos de enrutamiento (comportamiento ROUTER_LATE), ralentizando los mensajes en la red. Se recomienda cambiar a CLIENT o CLIENT_MUTE.',
+                        'titulo' => "CLIENT_BASE en firmware ≥ {$minVerStr} actúa como ROUTER_LATE",
+                        'descripcion' => "A partir del firmware {$minVerStr}, el rol CLIENT_BASE introduce retardos de enrutamiento (comportamiento ROUTER_LATE), ralentizando los mensajes en la red. Se recomienda cambiar a CLIENT o CLIENT_MUTE.",
                         'solucion' => 'Config → Dispositivo → Rol → cambiar a CLIENT o CLIENT_MUTE si el nodo no necesita enrutar',
                     ];
                 }
@@ -236,6 +267,11 @@ class Diagnostico
                     'is_gateway' => (bool) $node->is_gateway,
                     'is_router' => (bool) $node->is_router,
                     'heard_by' => $node->heard_by ?? [],
+                ],
+                'thresholds' => [
+                    'hop_recommended' => $hopRec,
+                    'hop_warning' => $hopWarning,
+                    'hop_critical' => $hopCritical,
                 ],
                 'intervals' => $intervalos,
                 'battery_daily' => $bateria,

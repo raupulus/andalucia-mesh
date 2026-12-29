@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Data\Ingest\Diagnostico;
+use App\Filament\Resources\CoordinatedRouters\Pages\ListCoordinatedRouters;
 use App\Models\AlertThreshold;
 use App\Services\AlertThresholdService;
 use Database\Seeders\AlertThresholdSeeder;
@@ -212,5 +213,10 @@ class AlertThresholdTest extends TestCase
         $this->assertNotNull($res2->datos);
         $hallazgos2 = collect($res2->datos['findings']);
         $this->assertFalse($hallazgos2->contains('clave', 'saltos_altos'));
+
+        // Restaurar tablas de ejemplo SQLite para no afectar a pruebas posteriores en la misma conexión
+        DB::connection('ingesta')->table('api_nodes')->where('id', '!testnode1')->delete();
+        ListCoordinatedRouters::ensureApiRoutersTableExists();
+        ListCoordinatedRouters::ensureApiRoutersTableExists();
     }
 }

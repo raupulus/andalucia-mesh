@@ -153,7 +153,7 @@ class GestorComandos:
             nom = PROVINCIAS.get(c, c)
             if val is None:
                 trozos_prov.append(f"⚪ {nom} sin datos")
-            elif val < 20.0:
+            elif val <= 20.0:
                 trozos_prov.append(f"🟢 {nom} {formatear_decimal(val)} %")
             elif val < 40.0:
                 trozos_prov.append(f"🟠 {nom} {formatear_decimal(val)} %")
@@ -188,6 +188,32 @@ class GestorComandos:
 
         return "\n".join(lineas)
 
+    @staticmethod
+    def _extraer_bateria_router(it: dict[str, Any]) -> dict[str, Any]:
+        """Normaliza los campos de batería admitiendo tanto formato anidado como plano (/api/v1/routers)."""
+        bat_raw = it.get("battery")
+        if isinstance(bat_raw, dict):
+            return bat_raw
+        return {
+            "level": it.get("battery_level"),
+            "voltage": it.get("voltage"),
+            "powered": it.get("powered"),
+            "at": it.get("battery_at"),
+        }
+
+    @staticmethod
+    def _umbrales_bateria_routers(datos: dict[str, Any]) -> tuple[float, float]:
+        """Extrae (battery_critical_pct, battery_warning_pct) dinámicos o valores calibrados (40/60)."""
+        th = datos.get("thresholds")
+        if isinstance(th, dict):
+            try:
+                crit = float(th.get("battery_critical_pct", 40.0))
+                warn = float(th.get("battery_warning_pct", 60.0))
+                return (crit, warn)
+            except (ValueError, TypeError):
+                pass
+        return (40.0, 60.0)
+
     async def ejecutar_battery(self, provincia_arg: str | None = None) -> str:
         """Genera el mensaje de estado de batería de routers agrupados por provincia (/battery)."""
         valido, cod_prov = self.normalizar_provincia(provincia_arg)
@@ -200,6 +226,8 @@ class GestorComandos:
         datos = await self.cliente_portal.obtener_routers(cod_prov)
         if not datos:
             return "No puedo consultar los datos ahora mismo. Las alertas siguen llegando con normalidad."
+
+        umbral_crit, umbral_bajo = self._umbrales_bateria_routers(datos)
 
         items = [
             i
@@ -223,7 +251,7 @@ class GestorComandos:
         sin_datos = 0
 
         for it in items:
-            bat = it.get("battery", {}) or {}
+            bat = self._extraer_bateria_router(it)
             if bat.get("powered"):
                 alimentados += 1
             elif bat.get("level") is not None:
@@ -231,9 +259,9 @@ class GestorComandos:
                     lvl = int(round(float(bat["level"])))
                 except (ValueError, TypeError):
                     lvl = 0
-                if lvl < 20:
+                if lvl < umbral_crit:
                     criticos += 1
-                elif lvl < 40:
+                elif lvl < umbral_bajo:
                     bajos += 1
                 else:
                     normales += 1
@@ -275,8 +303,8 @@ class GestorComandos:
         )
 
         def clave_orden_bateria(nodo: dict[str, Any]) -> tuple[int, int, str]:
-            bat = nodo.get("battery", {}) or {}
-            nom = str(nodo.get("short") or nodo.get("id") or "").lower()
+            bat = self._extraer_bateria_router(nodo)
+            nom = str(nodo.get("short") or nodo.get("short_name") or nodo.get("id") or "").lower()
             if bat.get("powered"):
                 return (1, 0, nom)
             if bat.get("level") is not None:
@@ -296,8 +324,8 @@ class GestorComandos:
             lineas.append(f"📍 {p_nom} ({len(grupo)})")
 
             for it in grupo:
-                nom = it.get("short") or it.get("id")
-                bat = it.get("battery", {}) or {}
+                nom = it.get("short") or it.get("short_name") or it.get("id")
+                bat = self._extraer_bateria_router(it)
                 powered = bool(bat.get("powered", False))
                 nivel_raw = bat.get("level")
                 voltaje_raw = bat.get("voltage")
@@ -317,9 +345,9 @@ class GestorComandos:
                         nivel = int(round(float(nivel_raw)))
                     except (ValueError, TypeError):
                         nivel = 0
-                    if nivel < 20:
+                    if nivel < umbral_crit:
                         icono = "🔴"
-                    elif nivel < 40:
+                    elif nivel < umbral_bajo:
                         icono = "🟠"
                     else:
                         icono = "🟢"
@@ -349,6 +377,8 @@ class GestorComandos:
         datos = await self.cliente_portal.obtener_routers(cod_prov)
         if not datos:
             return "No puedo consultar los datos ahora mismo. Las alertas siguen llegando con normalidad."
+
+        umbral_crit, umbral_bajo = self._umbrales_bateria_routers(datos)
 
         items = [
             i
@@ -387,14 +417,14 @@ class GestorComandos:
             p_nom = obtener_nombre_provincia(p_cod) or p_cod
             grupo = por_provincia[p_cod]
             # Ordenar por nombre corto
-            grupo.sort(key=lambda x: str(x.get("short") or x.get("id")).lower())
+            grupo.sort(key=lambda x: str(x.get("short") or x.get("short_name") or x.get("id")).lower())
 
             lineas.append("")
             lineas.append(f"📍 {p_nom} ({len(grupo)})")
 
             for it in grupo:
-                nom = it.get("short") or it.get("id")
-                bat = it.get("battery", {}) or {}
+                nom = it.get("short") or it.get("short_name") or it.get("id")
+                bat = self._extraer_bateria_router(it)
                 if bat.get("powered"):
                     bat_txt = "🔌 Red"
                 elif bat.get("level") is not None:
@@ -402,13 +432,13 @@ class GestorComandos:
                         lvl = int(round(float(bat["level"])))
                     except (ValueError, TypeError):
                         lvl = 0
-                    icono_bat = "🔴" if lvl < 20 else ("🟠" if lvl < 40 else "🔋")
+                    icono_bat = "🔴" if lvl < umbral_crit else ("🟠" if lvl < umbral_bajo else "🔋")
                     bat_txt = f"{icono_bat} {lvl} %"
                 else:
                     bat_txt = "⚪ bat —"
 
-                ch = it.get("chutil")
-                tx = it.get("tx")
+                ch = it.get("chutil") if it.get("chutil") is not None else it.get("channel_utilization")
+                tx = it.get("tx") if it.get("tx") is not None else it.get("air_util_tx")
                 ch_txt = f"📡 ch {formatear_decimal(ch)} %" if ch is not None else "📡 ch —"
                 tx_txt = f"⬆️ tx {formatear_decimal(tx)} %" if tx is not None else "⬆️ tx —"
                 rel = formatear_relativo_reciente(it.get("last_seen"), self.config.tz)

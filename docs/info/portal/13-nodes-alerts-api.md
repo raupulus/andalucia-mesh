@@ -33,12 +33,12 @@ Comprobaciones (umbrales dinámicos calibrados en el panel de operadores vía `A
 | `nodeinfo-interval` | intervals `nodeinfo` | mediana < 72 h × 0,9 | `bajo` | 72 h |
 | `position-interval` | intervals `position` | nodo fijo (`is_router` o sin cambio de provincia) y mediana < 72 h × 0,9; móvil < 1 h | `bajo` | 72 h fijo, ≥ 1 h móvil; sin posición inteligente |
 | `battery-low-sustained` | battery_daily | `readings_below_40 / readings` > 50 % o `min_level` baja 3 días seguidos | `medio` | Revisar panel, batería o consumo |
-| `reboots` | reboots_daily | ≥ 1 reinicio en 7 días | `bajo` (≥ 3/día: `medio`) | Alimentación y firmware (`/firmware`) |
+| `reboots` | reboots_daily | `sum(reboots)` ≥ `reboots_weekly_warning` del rol en 7 días | `aviso` (`≥ 2×`: `critico`) | Alimentación y firmware (`/firmware`) |
 | `hops` | `api_nodes.hop_start_last` | > `LORA_HOP_LIMIT` (3) | `bajo` (≥ 6: `medio`) | Bajar a 3 (4–5 solo en extremos) |
 | `role` | `api_nodes.role` | rol en `INFRA_ROLES` (aviso informativo) | `bajo` | Router solo coordinado; si no, `CLIENT` o `CLIENT_MUTE` |
 | `channel-busy` | `api_province_load` de su provincia | nivel `red` | `bajo` | Bajar intervalos ayuda a la zona |
 
-- Un tipo con menos de 2 emisiones en 7 días no genera hallazgo de intervalo. Alimentado (`powered_readings` > 0 y sin lecturas válidas) no genera hallazgo de batería.
+- Un tipo con menos de 3 emisiones broadcast en 7 días devuelve `median_interval_s = NULL` en `api_node_intervals` y no genera hallazgo de intervalo. Alimentado (`powered_readings` > 0 y sin lecturas válidas) no genera hallazgo de batería.
 - Orden de `findings`: `risk` desc (por el orden del catálogo) y después el orden de la tabla.
 
 ```json
@@ -92,7 +92,7 @@ La alerta (mismo objeto) + `transitions`: `[{"id", "transition", "at", "risk", "
 
 ### `GET /alerts/catalog`
 
-De `api_catalogo`: `{"risks": [{"id", "order", "name", "description"}], "types": [{"id", "name", "description"}], "rules": [{"id", "name", "description", "active", "phase", "affects_mesh", "risks", "types"}]}`, ordenados por `orden`. Solo reglas `activa = true` salvo `?all=1`.
+Expone las 24 reglas operativas activas (sincronizadas desde `api_catalogo` de `snm_alerts` con enriquecimiento estático de respaldo, tipificando estrictamente `type` en `infraestructura` o `clientes`).
 
 ## Contratos propios
 
@@ -120,4 +120,4 @@ De `api_catalogo`: `{"risks": [{"id", "order", "name", "description"}], "types":
 7. **Dado** `/alerts?state=all&sort=risk&limit=2`, **cuando** se sigue `next_cursor` hasta `null`, **entonces** se recorren todas en orden de riesgo sin duplicados.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-11
+> Creado: 2026-10-07 · Última revisión: 2026-12-29

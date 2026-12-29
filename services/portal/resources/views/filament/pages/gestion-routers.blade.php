@@ -3088,14 +3088,14 @@
                                     <div class="fi-ra-form-group">
                                         <label class="fi-ra-label">{{ __('admin.gestion_routers.config_node_info_label') }}</label>
                                         <div style="display: flex; align-items: center; gap: 0.65rem;">
-                                            <input type="number" min="60" max="86400" step="60" x-model="configForm.node_info_broadcast_secs" placeholder="10800" class="fi-ra-input" style="font-family: monospace; font-size: 0.8125rem;" />
+                                            <input type="number" min="60" max="604800" step="60" x-model="configForm.node_info_broadcast_secs" placeholder="259200" class="fi-ra-input" style="font-family: monospace; font-size: 0.8125rem;" />
                                             <span style="font-family: monospace; font-size: 0.8125rem; color: #8D8EA6; white-space: nowrap;" x-text="`(${(configForm.node_info_broadcast_secs / 3600).toFixed(1)} h)`"></span>
                                         </div>
                                     </div>
                                     <div class="fi-ra-preset-group">
-                                        <button type="button" @click="configForm.node_info_broadcast_secs = 3600" class="fi-ra-preset-pill" :class="{ 'fi-ra-preset-pill-active': configForm.node_info_broadcast_secs == 3600 }">1h (3600s)</button>
-                                        <button type="button" @click="configForm.node_info_broadcast_secs = 10800" class="fi-ra-preset-pill" :class="{ 'fi-ra-preset-pill-active': configForm.node_info_broadcast_secs == 10800 }">3h (10800s - Rec.)</button>
-                                        <button type="button" @click="configForm.node_info_broadcast_secs = 21600" class="fi-ra-preset-pill" :class="{ 'fi-ra-preset-pill-active': configForm.node_info_broadcast_secs == 21600 }">6h (21600s)</button>
+                                        <button type="button" @click="configForm.node_info_broadcast_secs = 86400" class="fi-ra-preset-pill" :class="{ 'fi-ra-preset-pill-active': configForm.node_info_broadcast_secs == 86400 }">24h Mín. (86400s)</button>
+                                        <button type="button" @click="configForm.node_info_broadcast_secs = 172800" class="fi-ra-preset-pill" :class="{ 'fi-ra-preset-pill-active': configForm.node_info_broadcast_secs == 172800 }">48h (172800s)</button>
+                                        <button type="button" @click="configForm.node_info_broadcast_secs = 259200" class="fi-ra-preset-pill" :class="{ 'fi-ra-preset-pill-active': configForm.node_info_broadcast_secs == 259200 }">72h Rec. (259200s)</button>
                                     </div>
                                 </div>
                             </div>
@@ -3125,14 +3125,14 @@
                                     <div class="fi-ra-form-group">
                                         <label class="fi-ra-label">{{ __('admin.gestion_routers.config_device_metrics_label') }}</label>
                                         <div style="display: flex; align-items: center; gap: 0.65rem;">
-                                            <input type="number" min="60" max="86400" step="60" x-model="configForm.device_update_interval" placeholder="1800" class="fi-ra-input" style="font-family: monospace; font-size: 0.8125rem;" />
-                                            <span style="font-family: monospace; font-size: 0.8125rem; color: #8D8EA6; white-space: nowrap;" x-text="`(${Math.round(configForm.device_update_interval / 60)} min)`"></span>
+                                            <input type="number" min="60" max="604800" step="60" x-model="configForm.device_update_interval" placeholder="14400" class="fi-ra-input" style="font-family: monospace; font-size: 0.8125rem;" />
+                                            <span style="font-family: monospace; font-size: 0.8125rem; color: #8D8EA6; white-space: nowrap;" x-text="`(${(configForm.device_update_interval / 3600).toFixed(1)} h)`"></span>
                                         </div>
                                     </div>
                                     <div class="fi-ra-preset-group">
-                                        <button type="button" @click="configForm.device_update_interval = 900" class="fi-ra-preset-pill" :class="{ 'fi-ra-preset-pill-active': configForm.device_update_interval == 900 }">15m (900s)</button>
-                                        <button type="button" @click="configForm.device_update_interval = 1800" class="fi-ra-preset-pill" :class="{ 'fi-ra-preset-pill-active': configForm.device_update_interval == 1800 }">30m (1800s - Rec.)</button>
-                                        <button type="button" @click="configForm.device_update_interval = 3600" class="fi-ra-preset-pill" :class="{ 'fi-ra-preset-pill-active': configForm.device_update_interval == 3600 }">1h (3600s)</button>
+                                        <button type="button" @click="configForm.device_update_interval = 7200" class="fi-ra-preset-pill" :class="{ 'fi-ra-preset-pill-active': configForm.device_update_interval == 7200 }">2h Mín. (7200s)</button>
+                                        <button type="button" @click="configForm.device_update_interval = 14400" class="fi-ra-preset-pill" :class="{ 'fi-ra-preset-pill-active': configForm.device_update_interval == 14400 }">4h Solar Rec. (14400s)</button>
+                                        <button type="button" @click="configForm.device_update_interval = 21600" class="fi-ra-preset-pill" :class="{ 'fi-ra-preset-pill-active': configForm.device_update_interval == 21600 }">6h Troncal Rec. (21600s)</button>
                                     </div>
                                 </div>
                             </div>
@@ -3170,8 +3170,13 @@
                                         <div class="fi-ra-form-group">
                                             <label class="fi-ra-label">{{ __('admin.gestion_routers.config_env_interval_label') }}</label>
                                             <div style="display: flex; align-items: center; gap: 0.65rem;">
-                                                <input type="number" min="60" max="86400" step="60" x-model="configForm.environment_update_interval" placeholder="1800" class="fi-ra-input" style="font-family: monospace; font-size: 0.8125rem;" />
-                                                <span style="font-family: monospace; font-size: 0.8125rem; color: #8D8EA6; white-space: nowrap;" x-text="`(${Math.round(configForm.environment_update_interval / 60)} min)`"></span>
+                                                <input type="number" min="60" max="604800" step="60" x-model="configForm.environment_update_interval" placeholder="14400" class="fi-ra-input" style="font-family: monospace; font-size: 0.8125rem;" />
+                                                <span style="font-family: monospace; font-size: 0.8125rem; color: #8D8EA6; white-space: nowrap;" x-text="`(${(configForm.environment_update_interval / 3600).toFixed(1)} h)`"></span>
+                                            </div>
+                                            <div class="fi-ra-preset-group" style="margin-top: 0.5rem;">
+                                                <button type="button" @click="configForm.environment_update_interval = 7200" class="fi-ra-preset-pill" :class="{ 'fi-ra-preset-pill-active': configForm.environment_update_interval == 7200 }">2h (7200s)</button>
+                                                <button type="button" @click="configForm.environment_update_interval = 14400" class="fi-ra-preset-pill" :class="{ 'fi-ra-preset-pill-active': configForm.environment_update_interval == 14400 }">4h Rec. (14400s)</button>
+                                                <button type="button" @click="configForm.environment_update_interval = 21600" class="fi-ra-preset-pill" :class="{ 'fi-ra-preset-pill-active': configForm.environment_update_interval == 21600 }">6h (21600s)</button>
                                             </div>
                                         </div>
                                     </div>

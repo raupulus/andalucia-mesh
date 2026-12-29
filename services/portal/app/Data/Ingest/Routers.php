@@ -6,6 +6,8 @@ namespace App\Data\Ingest;
 
 use App\Data\Fuente;
 use App\Data\Resultado;
+use App\Models\AlertThreshold;
+use App\Services\AlertThresholdService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
@@ -168,8 +170,34 @@ class Routers
                 ];
             })->toArray();
 
+            $thresholds = [
+                'battery_warning_pct' => 60.0,
+                'battery_critical_pct' => 40.0,
+                'chutil_low_pct' => 20.0,
+                'chutil_high_pct' => 40.0,
+                'airtime_low_pct' => 4.0,
+                'airtime_high_pct' => 8.0,
+                'silence_warning_h' => 6.0,
+            ];
+            try {
+                /** @var AlertThresholdService $ts */
+                $ts = app(AlertThresholdService::class);
+                $thresholds = [
+                    'battery_warning_pct' => $ts->getForGroup(AlertThreshold::GROUP_ROUTER, 'battery_warning_pct', 60.0),
+                    'battery_critical_pct' => $ts->getForGroup(AlertThreshold::GROUP_ROUTER, 'battery_critical_pct', 40.0),
+                    'chutil_low_pct' => $ts->getGlobal('chutil_low_pct', 20.0),
+                    'chutil_high_pct' => $ts->getGlobal('chutil_high_pct', 40.0),
+                    'airtime_low_pct' => $ts->getGlobal('airtime_low_pct', 4.0),
+                    'airtime_high_pct' => $ts->getGlobal('airtime_high_pct', 8.0),
+                    'silence_warning_h' => $ts->getForGroup(AlertThreshold::GROUP_ROUTER, 'silence_warning_h', 6.0),
+                ];
+            } catch (Throwable) {
+                // Conservar valores por defecto si la tabla aún no está inicializada
+            }
+
             return [
                 'count' => count($items),
+                'thresholds' => $thresholds,
                 'items' => $items,
             ];
         });

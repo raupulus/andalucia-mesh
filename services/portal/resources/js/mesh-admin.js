@@ -248,9 +248,9 @@ export function meshAdminComponent() {
             altitude: '',
             adc_multiplier_override: '',
             tx_power: 30,
-            node_info_broadcast_secs: 10800,
-            device_update_interval: 1800,
-            environment_update_interval: 1800,
+            node_info_broadcast_secs: 259200,
+            device_update_interval: 14400,
+            environment_update_interval: 14400,
             environment_measurement_enabled: false,
             last_detected_at: null,
         },
@@ -2882,9 +2882,9 @@ export function meshAdminComponent() {
                 altitude: stored.altitude !== undefined ? stored.altitude : (known?.altitude || ''),
                 adc_multiplier_override: stored.adc_multiplier_override !== undefined ? stored.adc_multiplier_override : '',
                 tx_power: stored.tx_power !== undefined ? stored.tx_power : 30,
-                node_info_broadcast_secs: stored.node_info_broadcast_secs !== undefined ? stored.node_info_broadcast_secs : 10800,
-                device_update_interval: stored.device_update_interval !== undefined ? stored.device_update_interval : 1800,
-                environment_update_interval: stored.environment_update_interval !== undefined ? stored.environment_update_interval : 1800,
+                node_info_broadcast_secs: stored.node_info_broadcast_secs !== undefined ? stored.node_info_broadcast_secs : 259200,
+                device_update_interval: stored.device_update_interval !== undefined ? stored.device_update_interval : 14400,
+                environment_update_interval: stored.environment_update_interval !== undefined ? stored.environment_update_interval : 14400,
                 environment_measurement_enabled: stored.environment_measurement_enabled !== undefined ? Boolean(stored.environment_measurement_enabled) : false,
                 last_detected_at: stored.last_detected_at || null,
             };
@@ -3233,8 +3233,8 @@ export function meshAdminComponent() {
                 targetHex = numToHex(targetNum);
 
                 const secs = parseInt(this.configForm.node_info_broadcast_secs, 10);
-                if (isNaN(secs) || secs < 60 || secs > 86400) {
-                    throw new Error('El intervalo de NodeInfo debe estar entre 60 y 86400 segundos.');
+                if (isNaN(secs) || secs < 60 || secs > 604800) {
+                    throw new Error('El intervalo de NodeInfo debe estar entre 60 y 604800 segundos.');
                 }
 
                 const devCfg = create(Config_DeviceConfigSchema, {
@@ -3286,13 +3286,13 @@ export function meshAdminComponent() {
                 targetHex = numToHex(targetNum);
 
                 const secs = parseInt(this.configForm.device_update_interval, 10);
-                if (isNaN(secs) || secs < 60 || secs > 86400) {
-                    throw new Error('El intervalo de métricas debe estar entre 60 y 86400 segundos.');
+                if (isNaN(secs) || secs < 60 || secs > 604800) {
+                    throw new Error('El intervalo de métricas debe estar entre 60 y 604800 segundos.');
                 }
 
                 const telemCfg = create(ModuleConfig_TelemetryConfigSchema, {
                     deviceUpdateInterval: secs,
-                    environmentUpdateInterval: parseInt(this.configForm.environment_update_interval, 10) || 1800,
+                    environmentUpdateInterval: parseInt(this.configForm.environment_update_interval, 10) || 14400,
                     environmentMeasurementEnabled: Boolean(this.configForm.environment_measurement_enabled),
                 });
 
@@ -3341,13 +3341,13 @@ export function meshAdminComponent() {
                 targetHex = numToHex(targetNum);
 
                 const secs = parseInt(this.configForm.environment_update_interval, 10);
-                if (isNaN(secs) || secs < 60 || secs > 86400) {
-                    throw new Error('El intervalo de mediciones ambientales debe estar entre 60 y 86400 segundos.');
+                if (isNaN(secs) || secs < 60 || secs > 604800) {
+                    throw new Error('El intervalo de mediciones ambientales debe estar entre 60 y 604800 segundos.');
                 }
                 const enabled = Boolean(this.configForm.environment_measurement_enabled);
 
                 const telemCfg = create(ModuleConfig_TelemetryConfigSchema, {
-                    deviceUpdateInterval: parseInt(this.configForm.device_update_interval, 10) || 1800,
+                    deviceUpdateInterval: parseInt(this.configForm.device_update_interval, 10) || 14400,
                     environmentUpdateInterval: secs,
                     environmentMeasurementEnabled: enabled,
                 });

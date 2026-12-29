@@ -39,6 +39,14 @@ class AlertasController extends Controller
                 'por_que' => 'A partir del firmware 2.7.17, el rol CLIENT_BASE se comporta internamente como ROUTER_LATE: el nodo introduce un retardo artificial antes de reemitir paquetes para ceder el turno a otros repetidores. Si se utiliza en clientes normales o estaciones de usuario, ralentiza innecesariamente la propagación de los mensajes por la malla.',
                 'como_solucionar' => 'Abre la app Meshtastic en tu móvil o navegador → Ajustes de Dispositivo (Device Config) → Rol del Dispositivo (Role): cambia el rol a "CLIENT" (o a "CLIENT_MUTE" si el nodo no necesita retransmitir mensajes). Guarda los cambios en el dispositivo.',
             ],
+            'config-intervals' => [
+                'nombre' => 'Intervalos de difusión demasiado cortos',
+                'icono' => '⏲️',
+                'categoria' => 'Intervalos de telemetría',
+                'descripcion' => 'Cadencia sostenida de difusión broadcast (NodeInfo, telemetría o posición GPS) por debajo del mínimo permitido para el rol del nodo.',
+                'por_que' => 'Difundir periódicamente paquetes de identidad, telemetría o posición a intervalos cortos consume tiempo de aire de todos los repetidores en cobertura de forma continua durante las 24 horas del día, degradando la capacidad del canal regional SFNarrow.',
+                'como_solucionar' => "Ajusta los intervalos en la app Meshtastic según las normas de la malla:\n• NodeInfo Broadcast Interval: 259200 s (72 h en nodos fijos/routers; mínimo 24 h en portátiles).\n• Device Metrics Interval: 14400 s (4 h en nodos solares, 21600 s = 6 h en repetidores troncales, o desactivado si está enchufado).\n• Environment / Power Metrics: desactivado o mínimo 14400 s (4 h).\n• Position Broadcast: 259200 s (72 h con posición fija) o mínimo 3600 s (1 h) en movilidad sin Smart Position.",
+            ],
             'infra-silent' => [
                 'nombre' => 'Router silente',
                 'icono' => '📡',
@@ -85,7 +93,7 @@ class AlertasController extends Controller
                 'categoria' => 'Uso de canal de radio',
                 'descripcion' => 'Ocupación de canal superior al límite sostenible (> 20 % aviso bajo, > 30 % medio, > 40 % crítico).',
                 'por_que' => 'El canal LoRa 868 MHz tiene un ancho de banda muy estrecho (duty cycle limitado y baja tasa de baudios). Una ocupación mayor al 20-30 % causa colisiones severas, pérdidas de paquetes de emergencia y un colapso generalizado de la malla en la provincia afectada.',
-                'como_solucionar' => "1. Reduce los intervalos de telemetría de todos los nodos de la zona (mínimo 30-60 minutos).\n2. Baja el límite de saltos (hop_limit) a 3 en clientes.\n3. Desactiva transmisiones innecesarias de posición GPS fija o métricas de sensores secundarios.\n4. Evita el envío de imágenes o archivos pesados por la frecuencia principal.",
+                'como_solucionar' => "1. Aumenta los intervalos de telemetría de los nodos de la zona (4 h en solares, ≥ 6 h en troncales o desactivada en nodos enchufados) y fija NodeInfo en 72 h.\n2. Ajusta el límite de saltos (hop_limit) a 3.\n3. Desactiva transmisiones periódicas innecesarias de posición GPS (72 h en fijos o ≥ 1 h en móviles, sin Smart Position) y sensores secundarios.\n4. Evita sondeos broadcast (^all) o automatizaciones en la frecuencia principal.",
             ],
             'airtime-high' => [
                 'nombre' => 'Uso de tiempo de aire excesivo (Airtime)',
@@ -93,7 +101,7 @@ class AlertasController extends Controller
                 'categoria' => 'Uso de canal de radio',
                 'descripcion' => 'Tiempo de emisión propio por encima de límites operativos (> 4 % bajo, > 6 % medio, > 8 % alto).',
                 'por_que' => 'En la banda de 868 MHz el tiempo de aire por hora (airtime) es un recurso estrictamente compartido. Consumir más del 4 al 8 % del ciclo de trabajo satura la frecuencia, activa las protecciones de duty cycle de los routers y bloquea la recepción del resto de usuarios de la comunidad.',
-                'como_solucionar' => "1. Aumenta los intervalos de telemetría de dispositivo y entorno (mínimo 30-60 minutos).\n2. Configura los paquetes de posición GPS a intervalos amplios (30 min en nodos fijos o Smart Position con distancia mínima en móviles).\n3. Reduce el límite de saltos (hop_limit) a 3 para evitar retransmisiones innecesarias.\nLa alerta se resolverá automáticamente cuando el uso de canal propio descienda al 3 % o menos.",
+                'como_solucionar' => "1. Configura la telemetría de dispositivo a 14400 s (4 h, o ≥ 6 h en repetidores) y desactiva telemetría ambiental/energía salvo estación dedicada (≥ 4 h).\n2. Fija NodeInfo y Posición en 259200 s (72 h en nodos fijos; ≥ 1 h en móviles con Smart Position desactivado).\n3. Ajusta el límite de saltos (hop_limit) a 3 para evitar retransmisiones innecesarias.\nLa alerta se resolverá automáticamente cuando el tiempo de aire propio descienda al 3 % o menos.",
             ],
             'text-flood' => [
                 'nombre' => 'Inundación de mensajes de texto',
@@ -108,8 +116,8 @@ class AlertasController extends Controller
                 'icono' => '📈',
                 'categoria' => 'Intervalos de telemetría',
                 'descripcion' => 'Emisiones repetitivas de métricas (ambiente, energía, batería o nodo) en menos de 1 minuto o más de 50 envíos en una hora.',
-                'por_que' => 'El firmware de Meshtastic permite configurar intervalos para métricas de dispositivo, batería, sensores meteorológicos y NodeInfo. Cuando se configuran intervalos muy cortos (ej. cada 30 segundos), el nodo acapara el aire transmitiendo datos que apenas varían, perjudicando a toda la comunidad.',
-                'como_solucionar' => "En la app Meshtastic → Ajustes del Módulo → Telemetría:\n• Device Metrics Interval: configurar a 1800 s (30 min) o 3600 s (1 hora).\n• Environment Metrics Interval (si tienes sensor BME280/SHT31): mínimo 900 s (15 min).\n• Power Metrics Interval: mínimo 1800 s.\nGuarda los cambios y reinicia el nodo.",
+                'por_que' => 'El firmware de Meshtastic permite configurar intervalos para métricas de dispositivo, batería, sensores meteorológicos y NodeInfo. Cuando se configuran intervalos muy cortos (ej. cada pocos minutos), el nodo acapara el aire transmitiendo datos que apenas varían, perjudicando a toda la comunidad.',
+                'como_solucionar' => "En la app Meshtastic → Ajustes del Módulo → Telemetría y Dispositivo:\n• Device Metrics Interval: 14400 s (4 h en nodos solares, 21600 s = 6 h en repetidores troncales; desactivar si está enchufado).\n• Environment / Power Metrics: desactivado (o mínimo 14400 s = 4 h si dispone de sensor dedicado).\n• NodeInfo Broadcast Interval: 259200 s (72 h).\nGuarda los cambios en el dispositivo.",
             ],
             'poll-abuse' => [
                 'nombre' => 'Sondeos repetitivos a la red (Broadcast Poll)',
@@ -148,16 +156,16 @@ class AlertasController extends Controller
                 'icono' => '📍',
                 'categoria' => 'Geolocalización',
                 'descripcion' => 'Nodo emitiendo su posición geográfica con intervalos excesivamente reducidos (cada 1-3 minutos de forma continuada).',
-                'por_que' => 'La posición geográfica de un nodo estático no cambia, y en un nodo móvil en malla LoRa transmitir cada 60-120 segundos satura los repetidores comunitarios. Cada paquete de posición contiene coordenadas y altitud que no necesitan refresco continuo en redes de baja velocidad.',
-                'como_solucionar' => "En la app Meshtastic → Ajustes de Posición:\n• Si el nodo es fijo en casa o repetidor: configura las coordenadas fijas (Fixed Position) y pon el intervalo de envío en al menos 1800 s (30 min) o 3600 s (1 hora).\n• Si el nodo es móvil / tracker: activa Smart Position con un intervalo mínimo de 300 s (5 min) y distancia mínima de movimiento (100 m).",
+                'por_que' => 'La posición geográfica de un nodo estático no cambia, y en un nodo móvil en malla LoRa transmitir cada pocos minutos satura los repetidores comunitarios. Cada paquete de posición contiene coordenadas y altitud que no necesitan refresco continuo en redes de baja velocidad.',
+                'como_solucionar' => "En la app Meshtastic → Ajustes de Posición:\n• Desactiva siempre Smart Position (Posición Inteligente).\n• Si el nodo es fijo en casa o repetidor: activa Posición Fija (Fixed Position) y configura el intervalo de difusión en 259200 s (72 horas) o desactívala.\n• Si el nodo es móvil / portátil: configura el intervalo de difusión en al menos 3600 s (1 hora, recomendado 6 h).",
             ],
             'router-role' => [
                 'nombre' => 'Rol ROUTER no coordinado en Andalucía',
                 'icono' => '⚠️',
                 'categoria' => 'Topología y arquitectura',
-                'descripcion' => 'Nodo ubicado en Andalucía configurado con rol ROUTER o REPEATER sin estar aprobado en la lista de infraestructura coordinada.',
+                'descripcion' => 'Nodo ubicado en Andalucía configurado con rol ROUTER o REPEATER sin estar reconocido en la lista de infraestructura comunitaria.',
                 'por_que' => 'En Meshtastic, los roles ROUTER y REPEATER tienen privilegios de enrutamiento preferente: retransmiten paquetes antes que nadie y modifican los algoritmos de retroceso (backoff). Si un usuario activa el rol ROUTER en un nodo doméstico o portátil sin coordinación, compite con los repetidores de alta cota, provoca colisiones masivas y desestabiliza la red.',
-                'como_solucionar' => 'En la app Meshtastic → Ajustes de Dispositivo → Rol del Dispositivo (Device Role): Cambia el rol a "CLIENT" (o "CLIENT_BASE" si es una estación base fija en casa). No utilices nunca "ROUTER" ni "REPEATER" a menos que formes parte del equipo de infraestructura de tu provincia y el nodo haya sido aprobado por los coordinadores.',
+                'como_solucionar' => 'En la app Meshtastic → Ajustes de Dispositivo → Rol del Dispositivo (Device Role): cambia el rol a "CLIENT" (si tiene antena exterior despejada) o a "CLIENT_MUTE" (en interiores o portátiles; evita CLIENT_BASE en firmware >= 2.7.17). No utilices "ROUTER" ni "REPEATER" salvo coordinación previa con la comunidad de tu provincia.',
             ],
             'router-moving' => [
                 'nombre' => 'Repetidor en movimiento físico',
@@ -173,7 +181,7 @@ class AlertasController extends Controller
                 'categoria' => 'Topología e infraestructura',
                 'descripcion' => 'Router enlazado directamente con 3 o más routers simultáneamente (excluye ROUTER_LATE).',
                 'por_que' => 'Cuando tres o más repetidores con rol ROUTER tienen visibilidad mutua directa de radiofrecuencia (0 saltos), compiten agresivamente por retransmitir el mismo paquete. Esto provoca colisiones de tramas en el aire, ecos duplicados innecesarios y una degradación drástica del rendimiento de la malla.',
-                'como_solucionar' => "1. Ajusta los roles de la zona: mantén como ROUTER solo al repetidor con mejor cota y cobertura general, y reconfigura los routers secundarios cercanos como ROUTER_LATE o CLIENT_BASE.\n2. El rol ROUTER_LATE espera deliberadamente a que otros routers retransmitan primero antes de actuar, evitando la competición directa.\nLa alerta se resolverá cuando el nodo reduzca sus enlaces directos con otros routers a 2 o menos durante 24 horas.",
+                'como_solucionar' => "1. Ajusta los roles de la zona: mantén como ROUTER solo al repetidor con mejor cota y cobertura general, y reconfigura los routers secundarios cercanos como ROUTER_LATE o CLIENT.\n2. El rol ROUTER_LATE espera deliberadamente a que otros routers retransmitan primero antes de actuar, evitando la competición directa.\nLa alerta se resolverá cuando el nodo reduzca sus enlaces directos con otros routers a 2 o menos durante 24 horas.",
             ],
             'asymmetric-link' => [
                 'nombre' => 'Enlace RF asimétrico severo',
@@ -197,7 +205,7 @@ class AlertasController extends Controller
                 'categoria' => 'Uso de canal de radio',
                 'descripcion' => 'Nodo emitiendo tráfico propio a un ritmo muy superior a lo normal en una ventana de 10 minutos.',
                 'por_que' => 'El espectro de radio en 868 MHz es un medio compartido. Emitir a un ritmo desproporcionado congestiona los repetidores y puede superar el límite legal de ciclo de trabajo (duty cycle).',
-                'como_solucionar' => 'Aumenta el intervalo de envío de telemetría y mensajes de posición (se recomiendan al menos 15 a 30 minutos). Desactiva plugins o scripts automáticos que envíen mensajes de texto frecuentes a canales públicos.',
+                'como_solucionar' => 'Configura los intervalos conforme a las normas de la malla: NodeInfo a 72 h (259200 s), telemetría de dispositivo a 4 h en solares (≥ 6 h en troncales o desactivada en enchufados) y posición a 72 h en fijos (≥ 1 h en móviles sin Smart Position). Desactiva scripts o automatizaciones que emitan tramas frecuentes a canales públicos.',
             ],
             'rafaga-masiva' => [
                 'nombre' => 'Ráfaga masiva simultánea',
@@ -461,7 +469,7 @@ class AlertasController extends Controller
             'telemetria' => [
                 'nombre' => 'Telemetría y Nodeinfo',
                 'icono' => '📈',
-                'reglas' => ['telemetry-burst', 'poll-abuse'],
+                'reglas' => ['telemetry-burst', 'config-intervals', 'poll-abuse'],
             ],
             'traceroutes' => [
                 'nombre' => 'Traceroutes',
@@ -476,7 +484,7 @@ class AlertasController extends Controller
             'canal' => [
                 'nombre' => 'Canal y Saltos',
                 'icono' => '📊',
-                'reglas' => ['chutil-high', 'airtime-high', 'hops-high'],
+                'reglas' => ['chutil-high', 'airtime-high', 'hops-high', 'client-base-fw'],
             ],
             'infraestructura' => [
                 'nombre' => 'Gateways e Infraestructura',

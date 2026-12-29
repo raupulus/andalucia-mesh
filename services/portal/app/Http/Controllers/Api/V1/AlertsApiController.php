@@ -66,14 +66,14 @@ class AlertsApiController extends Controller
                 'rule_id' => 'chutil-high',
                 'name' => 'Saturación del canal LoRa',
                 'risk' => 'medio',
-                'type' => 'red',
+                'type' => 'infraestructura',
                 'description' => 'Ocupación de canal elevada calculada ponderando un 60 % los routers y un 40 % los clientes (> 20 % bajo, > 30 % medio, > 40 % alto).',
             ],
             [
                 'rule_id' => 'airtime-high',
                 'name' => 'Uso de tiempo de aire excesivo (Airtime)',
                 'risk' => 'medio',
-                'type' => 'red',
+                'type' => 'infraestructura',
                 'description' => 'Emisiones de tiempo de aire propio por encima de límites operativos (> 4 % bajo, > 6 % medio, > 8 % alto), consumiendo el ciclo de trabajo horario y saturando la frecuencia.',
             ],
             [
@@ -89,6 +89,13 @@ class AlertsApiController extends Controller
                 'risk' => 'bajo',
                 'type' => 'clientes',
                 'description' => 'Emisiones repetitivas de métricas (ambiente, energía, batería o nodo) en menos de 1 minuto o más de 50 transmisiones por hora.',
+            ],
+            [
+                'rule_id' => 'config-intervals',
+                'name' => 'Intervalos de emisión agresivos',
+                'risk' => 'bajo',
+                'type' => 'clientes',
+                'description' => 'Cadencia sostenida de difusión broadcast (NodeInfo, telemetría de dispositivo, ambiental/energía o posición GPS) inferior al mínimo permitido según el rol del nodo.',
             ],
             [
                 'rule_id' => 'poll-abuse',
@@ -164,15 +171,22 @@ class AlertsApiController extends Controller
                 'rule_id' => 'flood',
                 'name' => 'Inundación de paquetes (Flood)',
                 'risk' => 'medio',
-                'type' => 'red',
+                'type' => 'infraestructura',
                 'description' => 'Un nodo emite tráfico propio a un ritmo muy superior a su línea base habitual en una ventana móvil de 10 minutos, degradando la capacidad del canal.',
             ],
             [
                 'rule_id' => 'rafaga-masiva',
                 'name' => 'Ráfaga masiva simultánea',
                 'risk' => 'alto',
-                'type' => 'red',
+                'type' => 'infraestructura',
                 'description' => 'Más de 50 nodos emiten paquetes simultáneamente en la malla en menos de 2 minutos, indicando tormenta de difusión o reactivación en cadena.',
+            ],
+            [
+                'rule_id' => 'client-base-fw',
+                'name' => 'CLIENT_BASE en firmware >= 2.7.17',
+                'risk' => 'bajo',
+                'type' => 'clientes',
+                'description' => 'El rol CLIENT_BASE introduce espera forzada tipo ROUTER_LATE a partir de firmware 2.7.17, ralentizando la propagación de paquetes en la malla.',
             ],
         ];
     }
@@ -182,7 +196,36 @@ class AlertsApiController extends Controller
      */
     public function catalog(): JsonResponse
     {
-        $reglas = self::catalogoReglas();
+        $estaticas = collect(self::catalogoReglas())->keyBy('rule_id');
+
+        try {
+            $filasDb = DB::connection('alertas')
+                ->table('api_catalogo')
+                ->where('clase', 'regla')
+                ->where('activa', true)
+                ->orderBy('orden')
+                ->get();
+
+            if ($filasDb->isNotEmpty()) {
+                $dinamicas = [];
+                foreach ($filasDb as $f) {
+                    $rid = (string) $f->id;
+                    $base = $estaticas->get($rid);
+                    $dinamicas[] = [
+                        'rule_id' => $rid,
+                        'name' => (string) ($f->nombre ?: ($base['name'] ?? $rid)),
+                        'risk' => $base['risk'] ?? 'medio',
+                        'type' => $base['type'] ?? 'infraestructura',
+                        'description' => (string) ($f->descripcion ?: ($base['description'] ?? '')),
+                    ];
+                }
+                $reglas = $dinamicas;
+            } else {
+                $reglas = array_values($estaticas->all());
+            }
+        } catch (Throwable) {
+            $reglas = array_values($estaticas->all());
+        }
 
         return response()->json([
             'generated_at' => gmdate('Y-m-d\TH:i:s\Z'),

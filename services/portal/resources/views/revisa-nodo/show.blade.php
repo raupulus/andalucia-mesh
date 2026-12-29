@@ -154,9 +154,16 @@
                             <tr style="border-bottom: 1px solid var(--color-borde);">
                                 <td style="padding: 0.6rem 0; font-weight: 600; width: 45%;">{{ __('portal.node_check.th_hop_limit') }}</td>
                                 <td style="padding: 0.6rem 0;">
-                                    <strong>{{ $informe['node']['hop_start_last'] ?? __('portal.node_check.hops_default') }}</strong> {{ __('portal.node_check.hops_unit') }}
-                                    @if(($informe['node']['hop_start_last'] ?? 3) <= 3)
+                                    @php
+                                        $hopActual = $informe['node']['hop_start_last'] ?? null;
+                                        $hopRecVista = (int) ($informe['thresholds']['hop_recommended'] ?? 3);
+                                        $hopWarnVista = (int) ($informe['thresholds']['hop_warning'] ?? 6);
+                                    @endphp
+                                    <strong>{{ $hopActual ?? __('portal.node_check.hops_default') }}</strong> {{ __('portal.node_check.hops_unit') }}
+                                    @if(($hopActual ?? $hopRecVista) <= $hopRecVista)
                                         <span style="color: var(--mapa-verde); margin-left: 0.5rem;">{{ __('portal.node_check.status_correct') }}</span>
+                                    @elseif($hopActual < $hopWarnVista)
+                                        <span style="color: var(--color-aviso-texto); margin-left: 0.5rem;">✓ ({{ __('portal.node_check.status_max_recommended') }})</span>
                                     @else
                                         <span style="color: var(--color-critico-texto); margin-left: 0.5rem;">{{ __('portal.node_check.status_max_recommended') }}</span>
                                     @endif

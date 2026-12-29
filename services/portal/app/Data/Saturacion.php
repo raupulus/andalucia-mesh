@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Data;
 
+use App\Services\AlertThresholdService;
+use Throwable;
+
 class Saturacion
 {
     /**
@@ -32,6 +35,19 @@ class Saturacion
         $pesoCliente = (float) config('proyecto.mapa.pesos.cliente', 0.4);
         $verdeMax = (float) config('proyecto.mapa.carga.verde_max', 20.0);
         $rojoMin = (float) config('proyecto.mapa.carga.rojo_min', 40.0);
+
+        try {
+            if (app()->bound(AlertThresholdService::class) || class_exists(AlertThresholdService::class)) {
+                /** @var AlertThresholdService $thresholds */
+                $thresholds = app(AlertThresholdService::class);
+                $pesoRouter = $thresholds->getGlobal('chutil_weight_routers', $pesoRouter);
+                $pesoCliente = $thresholds->getGlobal('chutil_weight_clients', $pesoCliente);
+                $verdeMax = $thresholds->getGlobal('chutil_low_pct', $verdeMax);
+                $rojoMin = $thresholds->getGlobal('chutil_high_pct', $rojoMin);
+            }
+        } catch (Throwable) {
+            // En pruebas unitarias aisladas sin contenedor completo se mantienen los valores de configuración
+        }
 
         $provinciasConfig = config('proyecto.provincias', [
             'ES-AL' => 'Almería',

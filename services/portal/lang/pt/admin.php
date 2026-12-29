@@ -484,7 +484,7 @@ return [
         'config_tx_label' => 'Potência TX (dBm)',
         'btn_save_tx' => 'Guardar Potência TX',
         'config_node_info_title' => 'Intervalo de Difusão NodeInfo',
-        'config_node_info_desc' => 'Frequência com que o repetidor difunde a sua identidade para a malha. Em routers estratégicos recomenda-se 10800s (3h) ou mais para poupar tempo de emissão.',
+        'config_node_info_desc' => 'Frequência com que o repetidor difunde a sua identidade para a malha. Em routers estratégicos recomenda-se 259200s (72h, mínimo 24h) para poupar tempo de emissão.',
         'config_node_info_label' => 'Intervalo de Difusão (segundos)',
         'btn_save_node_info' => 'Guardar Intervalo NodeInfo',
         'config_device_metrics_title' => 'Intervalo de Métricas do Dispositivo',

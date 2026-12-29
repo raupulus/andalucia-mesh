@@ -60,7 +60,7 @@ async def test_battery_agrupado_por_provincia_y_formato_bonito() -> None:
             "short": "SEV1",
             "role": "ROUTER",
             "province": "ES-SE",
-            "battery": {"level": 34, "voltage": 3.71, "powered": False, "at": "2026-10-08T00:50:00Z"},
+            "battery": {"level": 48, "voltage": 3.79, "powered": False, "at": "2026-10-08T00:50:00Z"},
             "last_seen": "2026-10-08T00:50:00Z",
         },
         {
@@ -91,7 +91,7 @@ async def test_battery_agrupado_por_provincia_y_formato_bonito() -> None:
     assert idx_cad1 < idx_cad2 < idx_cad3
 
     # Sevilla
-    assert "• 🟠 SEV1 · 34 % (3,7 V)" in resultado
+    assert "• 🟠 SEV1 · 48 % (3,8 V)" in resultado
     assert "• ⚪ SEV2 · Sin telemetría" in resultado
 
 
@@ -180,7 +180,7 @@ async def test_routers_estetico_agrupado_por_provincia() -> None:
             "short": "CAD1",
             "role": "ROUTER",
             "province": "ES-CA",
-            "battery": {"level": 34, "powered": False},
+            "battery": {"level": 48, "powered": False},
             "chutil": 22.5,
             "tx": 3.1,
             "last_seen": "2026-10-08T02:48:00Z",
@@ -218,7 +218,7 @@ async def test_routers_estetico_agrupado_por_provincia() -> None:
     assert "📍 Sevilla (1)" in resultado
 
     # Nodos de Cádiz
-    assert "• CAD1 · 🟠 34 % · 📡 ch 22,5 % · ⬆️ tx 3,1 %" in resultado
+    assert "• CAD1 · 🟠 48 % · 📡 ch 22,5 % · ⬆️ tx 3,1 %" in resultado
     assert "• CAD3 · 🔌 Red · 📡 ch 8,0 % · ⬆️ tx 1,2 %" in resultado
 
     # Nodo de Sevilla con telemetría ausente
@@ -274,3 +274,58 @@ async def test_routers_parametro_fuera() -> None:
     resultado = await comandos.ejecutar_routers("fuera")
 
     assert "Solo se muestran routers ubicados en Andalucía" in resultado
+
+
+@pytest.mark.asyncio
+async def test_routers_formato_plano_api_y_umbrales_dinamicos() -> None:
+    """Verifica compatibilidad con las claves planas de /api/v1/routers y sus umbrales dinámicos."""
+    config = ConfiguracionBots(
+        db_name="test",
+        db_user="test",
+        db_password="password",
+        tz="Europe/Madrid",
+    )
+    cliente_portal = MagicMock()
+    cliente_portal.obtener_routers = AsyncMock(
+        return_value={
+            "thresholds": {
+                "battery_critical_pct": 40.0,
+                "battery_warning_pct": 60.0,
+            },
+            "items": [
+                {
+                    "id": "!ca000001",
+                    "short_name": "CA01",
+                    "role": "ROUTER",
+                    "province": "ES-CA",
+                    "battery_level": 35,
+                    "voltage": 3.65,
+                    "powered": False,
+                    "channel_utilization": 14.2,
+                    "air_util_tx": 2.4,
+                    "last_seen": "2026-10-08T02:48:00Z",
+                },
+                {
+                    "id": "!ca000002",
+                    "short_name": "CA02",
+                    "role": "ROUTER",
+                    "province": "ES-CA",
+                    "battery_level": 52,
+                    "voltage": 3.84,
+                    "powered": False,
+                    "channel_utilization": 11.0,
+                    "air_util_tx": 1.5,
+                    "last_seen": "2026-10-08T02:49:00Z",
+                },
+            ],
+        }
+    )
+    comandos = GestorComandos(config, cliente_portal, MagicMock(), MagicMock())
+    res_bat = await comandos.ejecutar_battery()
+    res_rtr = await comandos.ejecutar_routers()
+
+    assert "🔴 1 crítico · 🟠 1 bajo" in res_bat
+    assert "• 🔴 CA01 · 35 % (3,6 V)" in res_bat or "• 🔴 CA01 · 35 % (3,7 V)" in res_bat
+    assert "• 🟠 CA02 · 52 % (3,8 V)" in res_bat
+    assert "• CA01 · 🔴 35 % · 📡 ch 14,2 % · ⬆️ tx 2,4 %" in res_rtr
+    assert "• CA02 · 🟠 52 % · 📡 ch 11,0 % · ⬆️ tx 1,5 %" in res_rtr

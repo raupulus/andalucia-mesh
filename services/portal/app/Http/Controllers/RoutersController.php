@@ -7,6 +7,8 @@ namespace App\Http\Controllers;
 use App\Data\Ingest\MapaData;
 use App\Data\Ingest\Resumen;
 use App\Data\Ingest\Routers;
+use App\Models\AlertThreshold;
+use App\Services\AlertThresholdService;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
@@ -282,6 +284,29 @@ class RoutersController extends Controller
             }
         }
 
+        // Obtener umbrales dinámicos calibrados para routers y canal LoRa
+        $batWarnPct = 60.0;
+        $batCritPct = 40.0;
+        $silenceWarnH = 6.0;
+        $chutilLowPct = 20.0;
+        $chutilHighPct = 40.0;
+        $airLowPct = 4.0;
+        $airHighPct = 8.0;
+        try {
+            /** @var AlertThresholdService $thresholdService */
+            $thresholdService = app(AlertThresholdService::class);
+            $batWarnPct = $thresholdService->getForGroup(AlertThreshold::GROUP_ROUTER, 'battery_warning_pct', 60.0);
+            $batCritPct = $thresholdService->getForGroup(AlertThreshold::GROUP_ROUTER, 'battery_critical_pct', 40.0);
+            $silenceWarnH = max(1.0, $thresholdService->getForGroup(AlertThreshold::GROUP_ROUTER, 'silence_warning_h', 6.0));
+            $chutilLowPct = $thresholdService->getGlobal('chutil_low_pct', 20.0);
+            $chutilHighPct = $thresholdService->getGlobal('chutil_high_pct', 40.0);
+            $airLowPct = $thresholdService->getGlobal('airtime_low_pct', 4.0);
+            $airHighPct = $thresholdService->getGlobal('airtime_high_pct', 8.0);
+        } catch (Throwable) {
+            // Conservar umbrales calibrados por defecto si no hubiera acceso temporal a DB
+        }
+        $onlineMaxMin = (int) round($silenceWarnH * 60);
+
         // Obtener listado de routers según el ámbito activo
         $items = [];
         $totalRouters = 0;
@@ -296,7 +321,7 @@ class RoutersController extends Controller
             foreach ($rawItems as $r) {
                 $lastSeenDt = ! empty($r['last_seen']) ? Carbon::parse($r['last_seen']) : null;
                 $minutosDesconectado = $lastSeenDt ? now()->diffInMinutes($lastSeenDt) : 9999;
-                $estaOnline = $minutosDesconectado <= 60;
+                $estaOnline = $minutosDesconectado <= $onlineMaxMin;
 
                 $lat = $r['latitude'] ?? ($mapaCoords[$r['id']]['lat'] ?? null);
                 $lon = $r['longitude'] ?? ($mapaCoords[$r['id']]['lon'] ?? null);
@@ -307,15 +332,15 @@ class RoutersController extends Controller
                 $chutil = $r['channel_utilization'] !== null ? (float) $r['channel_utilization'] : null;
                 $airTx = $r['air_util_tx'] !== null ? (float) $r['air_util_tx'] : null;
 
-                // Color y estado de batería
+                // Color y estado de batería alineado con battery-low de routers (< 40% rojo, < 60% amarillo)
                 $bateriaColor = 'verde';
                 if ($powered) {
                     $bateriaColor = 'red';
                 } elseif ($batteryLevel !== null) {
-                    if ($batteryLevel < 20) {
+                    if ($batteryLevel < $batCritPct) {
                         $bateriaColor = 'rojo';
                         $enAlerta++;
-                    } elseif ($batteryLevel < 50) {
+                    } elseif ($batteryLevel < $batWarnPct) {
                         $bateriaColor = 'amarillo';
                     } else {
                         $bateriaColor = 'verde';
@@ -324,23 +349,23 @@ class RoutersController extends Controller
                     $bateriaColor = 'desconocido';
                 }
 
-                // Color de presión local ChUtil
+                // Color de presión local ChUtil alineado con Saturacion y chutil-high (<= 20% verde, < 40% amarillo, >= 40% rojo)
                 $chutilColor = 'verde';
                 if ($chutil !== null) {
-                    if ($chutil >= 40.0) {
+                    if ($chutil >= $chutilHighPct) {
                         $chutilColor = 'rojo';
                         $enAlerta++;
-                    } elseif ($chutil >= 20.0) {
+                    } elseif ($chutil > $chutilLowPct) {
                         $chutilColor = 'amarillo';
                     }
                 }
 
-                // Color de emisión TX
+                // Color de emisión TX alineado con airtime-high (<= 4% verde, <= 8% amarillo, > 8% rojo)
                 $txColor = 'verde';
                 if ($airTx !== null) {
-                    if ($airTx >= 8.0) {
+                    if ($airTx > $airHighPct) {
                         $txColor = 'rojo';
-                    } elseif ($airTx >= 3.0) {
+                    } elseif ($airTx > $airLowPct) {
                         $txColor = 'amarillo';
                     }
                 }
@@ -527,11 +552,30 @@ class RoutersController extends Controller
                 : [2.0, 3.5, 4.0, 3.8, 5.0, 4.2, $chUtilAvg ? (float) $chUtilAvg : 4.0],
         ];
 
+        $batWarnKpi = 60.0;
+        $batCritKpi = 40.0;
+        $chutilLowKpi = 20.0;
+        $chutilHighKpi = 40.0;
+        $airLowKpi = 4.0;
+        $airHighKpi = 8.0;
+        try {
+            /** @var AlertThresholdService $tsKpi */
+            $tsKpi = app(AlertThresholdService::class);
+            $batWarnKpi = $tsKpi->getForGroup(AlertThreshold::GROUP_ROUTER, 'battery_warning_pct', 60.0);
+            $batCritKpi = $tsKpi->getForGroup(AlertThreshold::GROUP_ROUTER, 'battery_critical_pct', 40.0);
+            $chutilLowKpi = $tsKpi->getGlobal('chutil_low_pct', 20.0);
+            $chutilHighKpi = $tsKpi->getGlobal('chutil_high_pct', 40.0);
+            $airLowKpi = $tsKpi->getGlobal('airtime_low_pct', 4.0);
+            $airHighKpi = $tsKpi->getGlobal('airtime_high_pct', 8.0);
+        } catch (Throwable) {
+            // Valores por defecto calibrados
+        }
+
         if ($chUtilAvg !== null) {
-            if ($chUtilAvg < 20.0) {
+            if ($chUtilAvg <= $chutilLowKpi) {
                 $kpiChutil['color'] = 'success';
                 $kpiChutil['desc'] = __('admin.widgets.stats.chutil_light');
-            } elseif ($chUtilAvg < 40.0) {
+            } elseif ($chUtilAvg < $chutilHighKpi) {
                 $kpiChutil['color'] = 'warning';
                 $kpiChutil['desc'] = __('admin.widgets.stats.chutil_moderate');
             } else {
@@ -555,10 +599,10 @@ class RoutersController extends Controller
         ];
 
         if ($avgTx !== null) {
-            if ($avgTx < 3.0) {
+            if ($avgTx <= $airLowKpi) {
                 $kpiTx['color'] = 'success';
                 $kpiTx['desc'] = __('admin.widgets.stats.tx_optimal');
-            } elseif ($avgTx < 8.0) {
+            } elseif ($avgTx <= $airHighKpi) {
                 $kpiTx['color'] = 'warning';
                 $kpiTx['desc'] = __('admin.widgets.stats.tx_moderate');
             } else {
@@ -581,7 +625,7 @@ class RoutersController extends Controller
                 $bat = $r['battery_level'] ?? null;
                 if ($bat !== null) {
                     $bateriasValidas[] = $bat;
-                    if ($bat < 20) {
+                    if ($bat < $batCritKpi) {
                         $criticos++;
                     }
                 }
@@ -600,7 +644,7 @@ class RoutersController extends Controller
             $kpiEnergia['desc'] = __('admin.widgets.stats.battery_critical', ['count' => $criticos]);
         } elseif ($enBateria > 0) {
             $batMin = ! empty($bateriasValidas) ? min($bateriasValidas) : 100;
-            $kpiEnergia['color'] = $batMin < 40 ? 'warning' : 'success';
+            $kpiEnergia['color'] = $batMin < $batWarnKpi ? 'warning' : 'success';
             $kpiEnergia['desc'] = __('admin.widgets.stats.battery_mixed', ['grid' => $enRed, 'battery' => $enBateria, 'min' => $batMin]);
         } elseif ($totalRouters > 0) {
             $kpiEnergia['color'] = 'success';

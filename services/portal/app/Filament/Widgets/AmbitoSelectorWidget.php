@@ -6,6 +6,7 @@ namespace App\Filament\Widgets;
 
 use App\Data\Ingest\Routers;
 use Filament\Widgets\Widget;
+use Throwable;
 
 /**
  * Selector interactivo de ámbito territorial para el cuadro de mando de operadores.
@@ -99,8 +100,15 @@ class AmbitoSelectorWidget extends Widget
         /** @var Routers $routersService */
         $routersService = app(Routers::class);
 
-        $conteoAndalucia = (int) ($routersService->obtenerResultado(ambito: 'andalucia')->datos['count'] ?? 0);
-        $conteoEspana = (int) ($routersService->obtenerResultado(ambito: 'espana')->datos['count'] ?? 0);
+        $conteoAndalucia = 0;
+        $conteoEspana = 0;
+        try {
+            $conteoAndalucia = (int) ($routersService->obtenerResultado(ambito: 'andalucia')->datos['count'] ?? 0);
+            $conteoEspana = (int) ($routersService->obtenerResultado(ambito: 'espana')->datos['count'] ?? 0);
+        } catch (Throwable) {
+            $conteoAndalucia = 0;
+            $conteoEspana = 0;
+        }
 
         return [
             'activo_andalucia' => $this->activoAndalucia,

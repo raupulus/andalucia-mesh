@@ -137,7 +137,7 @@ Base: `PORTAL_API_URL` = `https://mesh.example.org/api/v1`. Solo `GET`, sin aute
 | Endpoint | Lo usan | Campos que lee el bot |
 |---|---|---|
 | `GET /stats/summary` | `/status` | `generated_at`, `nodes_active_24h`, `nodes_active_7d`, `routers_active_24h`, `gateways_publishing`, `channel_utilization.andalucia_avg`, `channel_utilization.provinces[].code` y `.avg`, `alerts_open.by_risk`, `alerts_open.by_type`, `stale` |
-| `GET /routers?province=` | `/battery`, `/routers` | `generated_at`, `items[]`: `id`, `short`, `long`, `role`, `province`, `battery.level`, `battery.voltage`, `battery.powered`, `battery.at`, `chutil`, `tx`, `last_seen`; `stale` |
+| `GET /routers?province=` | `/battery`, `/routers` | `generated_at`, `thresholds` (`battery_critical_pct`, `battery_warning_pct`), `items[]`: `id`, `short`/`short_name`, `long`/`long_name`, `role`, `province`, `battery.*` o claves planas (`battery_level`, `voltage`, `powered`, `battery_at`), `chutil`/`channel_utilization`, `tx`/`air_util_tx`, `last_seen`; `stale` |
 | `GET /alerts/catalog` | Validación de `/levels` y `/types`, nombres visibles de riesgos, tipos y reglas | `risks[].id`, `risks[].name` (en orden de menor a mayor), `types[].id`, `types[].name`, `rules[].id`, `rules[].name` |
 
 Ejemplos (datos inventados):
@@ -296,13 +296,13 @@ Provincias de mayor a menor carga, icono por los cortes del mapa (🟢 ≤ 20 %,
 • 🔌 CAD3 · Alimentado · hace 1 min
 
 📍 Sevilla (1)
-• 🟠 SEV2 · 34 % (3,71 V) · hace 2 h
+• 🟠 SEV2 · 48 % (3,79 V) · hace 2 h
 
 📍 Málaga (1)
 • 🟢 MAL4 · 81 % (4,05 V) · hace 5 min
 ```
 
-Agrupado por provincia (orden alfabético). Resumen superior con recuento de estados. Dentro de cada provincia: nodos ordenados de menor a mayor nivel de batería, seguidos de alimentados y sin telemetría. Icono por los cortes de la regla `battery-low` para infraestructura: 🔴 < 20 %, 🟠 < 40 %, 🟢 el resto, 🔌 alimentado, ⚪ sin telemetría. Nunca incluye nodos de fuera de Andalucía.
+Agrupado por provincia (orden alfabético). Resumen superior con recuento de estados. Dentro de cada provincia: nodos ordenados de menor a mayor nivel de batería, seguidos de alimentados y sin telemetría. Icono por los cortes dinámicos de `battery-low` para infraestructura (`thresholds` de `/api/v1/routers`, por defecto 40 % y 60 %): 🔴 < 40 %, 🟠 < 60 %, 🟢 el resto, 🔌 alimentado, ⚪ sin telemetría. Nunca incluye nodos de fuera de Andalucía.
 
 `/routers`
 
@@ -310,14 +310,14 @@ Agrupado por provincia (orden alfabético). Resumen superior con recuento de est
 📶 Routers de la red · Andalucía (38 activos en 7d)
 
 📍 Cádiz (2)
-• CAD1 · 🟠 34 % · 📡 ch 22,5 % · ⬆️ tx 3,1 % · hace 2 min
+• CAD1 · 🟠 48 % · 📡 ch 22,5 % · ⬆️ tx 3,1 % · hace 2 min
 • CAD3 · 🔌 Red · 📡 ch 8,0 % · ⬆️ tx 1,2 % · hace 1 min
 
 📍 Sevilla (1)
 • SEV2 · 🔋 75 % · 📡 ch — · ⬆️ tx — · hace 3 h
 ```
 
-Agrupado por provincia (orden alfabético del nombre) con contador de routers por provincia, y dentro, por nombre corto. Iconos de estado de batería (🔴 < 20 %, 🟠 < 40 %, 🔋 normal, 🔌 Red alimentado, ⚪ sin datos) y métricas de canal (`chutil`) y transmisión (`tx`). Nunca incluye nodos de fuera de Andalucía.
+Agrupado por provincia (orden alfabético del nombre) con contador de routers por provincia, y dentro, por nombre corto. Iconos de estado de batería (🔴 < 40 %, 🟠 < 60 %, 🔋 normal, 🔌 Red alimentado, ⚪ sin datos, según `thresholds` dinámicos del portal) y métricas de canal (`chutil`) y transmisión (`tx`). Nunca incluye nodos de fuera de Andalucía.
 
 `/levels medio alto` → `Riesgos activos en este chat: medio, alto.` · `/types` → `Tipos activos en este chat: infraestructura (por defecto).`
 
@@ -743,7 +743,7 @@ Actualizar: cambiar la etiqueta de la imagen en `compose.yaml` y repetir el paso
 5. **Filtros `NULL` = defecto vigente;** se admite `todos` en `/levels` y `/types`.
 6. **`/battery` y `/routers` admiten `[provincia]` opcional** (parámetro `province` que ya tiene la API) para no superar los límites de longitud de los mensajes.
 7. **Marca de retraso** si la transición tenía más de 5 min al procesarse (recuperaciones tras una caída).
-8. **Iconos de batería** con los cortes de `battery-low` de infraestructura (20 % y 40 %); iconos de carga con los del mapa.
+8. **Iconos de batería** con los cortes dinámicos de `battery-low` de infraestructura expuestos por `/api/v1/routers` (`thresholds.battery_critical_pct` = 40 % y `battery_warning_pct` = 60 %); iconos de carga con los del mapa (`<= 20 %` verde, `< 40 %` naranja, `>= 40 %` rojo).
 9. **Instancia única** por bloqueo consultivo de PostgreSQL.
 10. **aiogram** para Telegram: las tres aplicaciones usan aiohttp por debajo (mismo cliente HTTP y mismo servidor de salud).
 11. **Campos esperados del catálogo** (`risks[]`, `types[]`, `rules[]` con `id` y `name`, riesgos de menor a mayor), con catálogo mínimo de reserva si el portal no responde.
@@ -751,4 +751,4 @@ Actualizar: cambiar la etiqueta de la imagen en `compose.yaml` y repetir el paso
 13. **Retención 1 año** para envíos y entregas; destinos inactivos se borran al año de su baja.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-12
+> Creado: 2026-10-07 · Última revisión: 2026-12-29

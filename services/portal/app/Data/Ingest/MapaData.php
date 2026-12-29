@@ -183,17 +183,21 @@ class MapaData
                 }
             }
 
-            // B) Rol CLIENT_BASE con firmware >= 2.7.17
+            // B) Rol CLIENT_BASE con firmware >= versión mínima configurada
+            $minMaj = (int) $thresholdService->getGlobal('client_base_fw_min_major', 2.0);
+            $minMin = (int) $thresholdService->getGlobal('client_base_fw_min_minor', 7.0);
+            $minPat = (int) $thresholdService->getGlobal('client_base_fw_min_patch', 17.0);
+            $minVerStr = "{$minMaj}.{$minMin}.{$minPat}";
             if ($role === 'CLIENT_BASE' && preg_match('/^v?(\d+)\.(\d+)(?:\.(\d+))?/', $firmware, $mFw)) {
                 $fwMayor = (int) $mFw[1];
                 $fwMenor = (int) $mFw[2];
                 $fwParche = isset($mFw[3]) ? (int) $mFw[3] : 0;
-                if ([$fwMayor, $fwMenor, $fwParche] >= [2, 7, 17]) {
+                if ([$fwMayor, $fwMenor, $fwParche] >= [$minMaj, $minMin, $minPat]) {
                     $problemas[] = [
                         'clave' => 'client_base_fw',
                         'severidad' => 'aviso',
-                        'titulo' => 'CLIENT_BASE ≥ 2.7.17 actúa como ROUTER_LATE',
-                        'descripcion' => 'A partir de firmware 2.7.17, CLIENT_BASE introduce un retardo artificial antes de retransmitir paquetes, ralentizando la propagación.',
+                        'titulo' => "CLIENT_BASE ≥ {$minVerStr} actúa como ROUTER_LATE",
+                        'descripcion' => "A partir de firmware {$minVerStr}, CLIENT_BASE introduce un retardo artificial antes de retransmitir paquetes, ralentizando la propagación.",
                         'solucion' => 'Config → Dispositivo → Rol → cambiar a CLIENT o CLIENT_MUTE si no enruta',
                     ];
                     $breakdownMotivos['client_base_fw']++;
@@ -207,7 +211,10 @@ class MapaData
                 $nodeinfoRecH = (int) round($nodeinfoRec / 3600);
                 $telemetryMin = $thresholdService->getForRole($role, 'telemetry_interval_min_s', 3600.0);
                 $telemetryMinH = round($telemetryMin / 3600, 1);
-                $telemetryRec = $thresholdService->getForRole($role, 'telemetry_interval_recommended_s', 7200.0);
+                $envMin = $thresholdService->getForRole($role, 'environment_interval_min_s', 7200.0);
+                $envRec = $thresholdService->getForRole($role, 'environment_interval_recommended_s', 14400.0);
+                $posMin = $thresholdService->getForRole($role, 'position_interval_min_s', 43200.0);
+                $posRec = $thresholdService->getForRole($role, 'position_interval_recommended_s', 259200.0);
 
                 foreach ($intervalosPorNodo[$id] as $inv) {
                     $pnum = $inv['portnum'] ?? '';
@@ -233,6 +240,32 @@ class MapaData
                             'titulo' => "Telemetría frecuente (~cada {$minutos}m)",
                             'descripcion' => 'La telemetría de dispositivo se transmite con periodicidad excesiva para nodos en batería o solares.',
                             'solucion' => "Config → Telemetría → Device Metrics Interval → al menos {$telemetryMin}s ({$telemetryMinH}h) o desactivar si está enchufado",
+                        ];
+                        $breakdownMotivos['telemetria_frecuente']++;
+                    }
+
+                    if ($pnum === 'telemetry' && in_array(($inv['variant'] ?? ''), ['environment_metrics', 'power_metrics'], true) && $mediana !== null && $mediana < $envMin) {
+                        $minutos = round($mediana / 60);
+                        $envRecH = round($envRec / 3600, 1);
+                        $problemas[] = [
+                            'clave' => 'telemetria_frecuente',
+                            'severidad' => 'aviso',
+                            'titulo' => "Telemetría ambiental frecuente (~cada {$minutos}m)",
+                            'descripcion' => 'Las métricas ambientales o de energía se difunden con cadencia inferior al mínimo permitido.',
+                            'solucion' => "Config → Telemetría → Environment/Power Interval → {$envRec}s ({$envRecH}h) o desactivar",
+                        ];
+                        $breakdownMotivos['telemetria_frecuente']++;
+                    }
+
+                    if ($pnum === 'position' && $mediana !== null && $mediana < $posMin) {
+                        $minutos = round($mediana / 60);
+                        $posRecH = round($posRec / 3600, 1);
+                        $problemas[] = [
+                            'clave' => 'telemetria_frecuente',
+                            'severidad' => 'aviso',
+                            'titulo' => "Posición GPS frecuente (~cada {$minutos}m)",
+                            'descripcion' => 'Las balizas de posición se difunden con cadencia inferior al mínimo recomendado para su rol.',
+                            'solucion' => "Config → Posición → Broadcast Interval → {$posRec}s ({$posRecH}h)",
                         ];
                         $breakdownMotivos['telemetria_frecuente']++;
                     }

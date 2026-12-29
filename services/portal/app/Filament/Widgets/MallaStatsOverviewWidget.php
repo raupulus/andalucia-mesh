@@ -6,6 +6,8 @@ namespace App\Filament\Widgets;
 
 use App\Data\Ingest\Resumen;
 use App\Data\Ingest\Routers;
+use App\Models\AlertThreshold;
+use App\Services\AlertThresholdService;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Livewire\Attributes\On;
@@ -79,12 +81,31 @@ class MallaStatsOverviewWidget extends BaseWidget
             }
         }
 
+        $batWarnPct = 60.0;
+        $batCritPct = 40.0;
+        $chutilLowPct = 20.0;
+        $chutilHighPct = 40.0;
+        $airLowPct = 4.0;
+        $airHighPct = 8.0;
+        try {
+            /** @var AlertThresholdService $thresholdService */
+            $thresholdService = app(AlertThresholdService::class);
+            $batWarnPct = $thresholdService->getForGroup(AlertThreshold::GROUP_ROUTER, 'battery_warning_pct', 60.0);
+            $batCritPct = $thresholdService->getForGroup(AlertThreshold::GROUP_ROUTER, 'battery_critical_pct', 40.0);
+            $chutilLowPct = $thresholdService->getGlobal('chutil_low_pct', 20.0);
+            $chutilHighPct = $thresholdService->getGlobal('chutil_high_pct', 40.0);
+            $airLowPct = $thresholdService->getGlobal('airtime_low_pct', 4.0);
+            $airHighPct = $thresholdService->getGlobal('airtime_high_pct', 8.0);
+        } catch (Throwable) {
+            // Conservar umbrales calibrados por defecto
+        }
+
         if ($chUtilAvg !== null) {
             $chUtilVal = round((float) $chUtilAvg, 1).'%';
-            if ($chUtilAvg < 20.0) {
+            if ($chUtilAvg <= $chutilLowPct) {
                 $chColor = 'success';
                 $chDesc = __('admin.widgets.stats.chutil_light');
-            } elseif ($chUtilAvg < 40.0) {
+            } elseif ($chUtilAvg < $chutilHighPct) {
                 $chColor = 'warning';
                 $chDesc = __('admin.widgets.stats.chutil_moderate');
             } else {
@@ -112,10 +133,10 @@ class MallaStatsOverviewWidget extends BaseWidget
 
         if ($avgTx !== null) {
             $txVal = "{$avgTx}% TX";
-            if ($avgTx < 3.0) {
+            if ($avgTx <= $airLowPct) {
                 $txColor = 'success';
                 $txDesc = __('admin.widgets.stats.tx_optimal');
-            } elseif ($avgTx < 8.0) {
+            } elseif ($avgTx <= $airHighPct) {
                 $txColor = 'warning';
                 $txDesc = __('admin.widgets.stats.tx_moderate');
             } else {
@@ -144,7 +165,7 @@ class MallaStatsOverviewWidget extends BaseWidget
                 $bat = $r['battery_level'] ?? null;
                 if ($bat !== null) {
                     $bateriasValidas[] = $bat;
-                    if ($bat < 20) {
+                    if ($bat < $batCritPct) {
                         $criticos++;
                     }
                 }
@@ -157,7 +178,7 @@ class MallaStatsOverviewWidget extends BaseWidget
             $batDesc = __('admin.widgets.stats.battery_critical', ['count' => $criticos]);
         } elseif ($enBateria > 0) {
             $batMin = ! empty($bateriasValidas) ? min($bateriasValidas) : 100;
-            $batColor = $batMin < 40 ? 'warning' : 'success';
+            $batColor = $batMin < $batWarnPct ? 'warning' : 'success';
             $batDesc = __('admin.widgets.stats.battery_mixed', ['grid' => $enRed, 'battery' => $enBateria, 'min' => $batMin]);
         } elseif ($totalRouters > 0) {
             $batColor = 'success';

@@ -24,7 +24,7 @@ Que cualquiera sepa en un minuto si su nodo perjudica a la malla y qué cambiar,
 | Consumo de red | Puesto en `network-usage` (7 días) "de N", tiempo de aire y barra por tipo |
 | Todo bien | `findings` vacío y sin alertas: "Tu nodo sigue las recomendaciones. Gracias por cuidar la malla." |
 
-- Comprobaciones y umbrales: los de `13-nodes-alerts-api.md` (`config/proyecto.php` → `recomendaciones`). La página no calcula nada: pinta lo que devuelve la API.
+- Comprobaciones y umbrales: los de `13-nodes-alerts-api.md` servidos dinámicamente por `AlertThresholdService` según el rol del nodo (`router`, `client`, `client_mute`), separando los reinicios semanales acumulados (`reboots_weekly_warning`) de los bucles agudos de 10 minutos (`reboot_loop_count_10m`) y comprobando `nodeinfo`, `device_metrics`, `environment_metrics`/`power_metrics` y `position`.
 - Ventana fija de 7 días, indicada en la página.
 - Nodo sin datos en 7 días: "No hemos recibido datos de este nodo en 7 días" + enlaces de ayuda.
 - Si `alertas` no responde: bloque de alertas con "no disponible ahora"; el resto se muestra.
@@ -59,4 +59,4 @@ Que cualquiera sepa en un minuto si su nodo perjudica a la malla y qué cambiar,
 6. **Dado** la página de resultado, **cuando** se inspeccionan cabeceras, **entonces** `X-Robots-Tag: noindex` y ninguna cookie.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-14
+> Creado: 2026-10-07 · Última revisión: 2026-12-29
