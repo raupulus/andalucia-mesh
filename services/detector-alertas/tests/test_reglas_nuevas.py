@@ -596,3 +596,62 @@ def test_client_base_fw_alert() -> None:
     assert regla.sigue_activa(ctx1, abierta) is False
 
 
+def test_reboot_loop_ignora_nodeinfo_con_uptime_alto_y_histeresis_sunset() -> None:
+    """Verifica que respuestas nodeinfo en un nodo con uptime estable no provocan falso reboot-loop y histéresis 70% en sunset-battery."""
+    from detector.motor.umbrales import GestorUmbrales
+
+    regla_rb = ReglaRebootLoop()
+    estado = EstadoMotor()
+    bases = LineasBase()
+    t0 = datetime(2026, 11, 1, 19, 0, 0, tzinfo=UTC)
+
+    nodo = estado.obtener_o_crear_nodo("!r_estable", t0 - timedelta(hours=10))
+    nodo.role = "ROUTER"
+    nodo.province = "ES-CA"
+    nodo.last_uptime_seconds = 86400  # 24 horas encendido sin reinicios
+
+    for i in range(4):
+        pkt_ni = PaqueteDecodificado(
+            packet_id=800 + i,
+            from_node_id="!r_estable",
+            to="^all",
+            portnum="nodeinfo",
+            payload={},
+            rx_first=(t0 - timedelta(minutes=i)).isoformat(),
+        )
+        estado.registrar_paquete(pkt_ni, t0 - timedelta(minutes=i))
+
+    ctx_rb = Contexto(
+        ahora=t0,
+        evento=Tick(ahora=t0),
+        nodo=nodo,
+        estado=estado,
+        bases=bases,
+        config=ConfigRebootLoop(),
+        general=ConfigGeneral(),
+        es_infraestructura=lambda _: True,
+        umbrales=GestorUmbrales(),
+    )
+    assert len(regla_rb.comprobar(ctx_rb)) == 0
+
+    # Histéresis de sunset-battery con GestorUmbrales: abre < 60%, no cierra al 65%, cierra > 70%
+    regla_sb = ReglaSunsetBattery()
+    nodo.battery_samples.append((t0, 55, 3.75))
+    alts_sb = regla_sb.comprobar(ctx_rb)
+    assert len(alts_sb) == 1
+
+    abierta_sb = AlertaAbierta(
+        id="01TESTSUNSETHYST0000000001",
+        regla="sunset-battery",
+        nodo="!r_estable",
+        riesgo="medio",
+        tipo="infraestructura",
+        mensaje="Batería baja al anochecer",
+    )
+    nodo.battery_samples.append((t0 + timedelta(minutes=10), 65, 3.85))
+    assert regla_sb.sigue_activa(ctx_rb, abierta_sb) is True
+
+    nodo.battery_samples.append((t0 + timedelta(minutes=30), 72, 3.95))
+    assert regla_sb.sigue_activa(ctx_rb, abierta_sb) is False
+
+

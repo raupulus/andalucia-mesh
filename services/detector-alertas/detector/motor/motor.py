@@ -287,7 +287,8 @@ class MotorAlertas:
                     if t:
                         transiciones.append(t)
 
-        # 5. Purgar historial antiguo de resueltas
+        # 5. Muestrear actividad de malla por franja horaria y purgar historial antiguo de resueltas
+        self.bases.registrar_muestra_malla(self.estado, ref_time, tz_name=self.settings.tz)
         self.ciclo.purgar_historial_resueltas(ref_time)
 
         return transiciones

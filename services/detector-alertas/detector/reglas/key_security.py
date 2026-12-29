@@ -23,12 +23,12 @@ def decodificar_clave(b64_str: str | None) -> bytes | None:
         return None
 
 
-def motivo_clave_debil(raw: bytes) -> str | None:
+def motivo_clave_debil(raw: bytes, min_bytes_unicos: int = 16) -> str | None:
     """Evalúa la entropía estructural de una clave pública Curve25519 de 32 bytes."""
     distintos = len(set(raw))
     if distintos == 1:
         return f"todos los bytes iguales (0x{raw[0]:02x})"
-    if distintos < 16:
+    if distintos < min_bytes_unicos:
         return f"baja entropía ({distintos} bytes distintos de 32)"
     if all((raw[i + 1] - raw[i]) % 256 == 1 for i in range(len(raw) - 1)):
         return "secuencia de bytes consecutivos"
@@ -42,6 +42,8 @@ class ConfigKeySecurity(BaseModel):
     """Configuración para la regla key-security."""
 
     activa: bool = True
+    min_bytes_unicos: int = 16
+    resolver_h: int = 24
 
 
 @registrar
@@ -76,8 +78,16 @@ class ReglaKeySecurity:
         if raw_bytes is None:
             return []
 
-        motivo_debil = motivo_clave_debil(raw_bytes)
-        cambio_clave = bool(ctx.nodo.previous_keys and raw_key_str not in ctx.nodo.previous_keys)
+        motivo_debil = motivo_clave_debil(raw_bytes, self.config.min_bytes_unicos)
+        cambio_en_motor = (
+            ctx.nodo.last_key_change_at is not None
+            and ctx.nodo.last_key_change_at == ctx.ahora
+        )
+        cambio_directo = bool(
+            ctx.nodo.public_key
+            and raw_key_str != ctx.nodo.public_key
+        )
+        cambio_clave = cambio_en_motor or cambio_directo
 
         motivo: str | None = None
         tipo_anomalia: str = "debilidad_clave"
@@ -127,11 +137,11 @@ class ReglaKeySecurity:
         raw = decodificar_clave(nodo.public_key)
         if (
             raw is not None
-            and motivo_clave_debil(raw) is None
+            and motivo_clave_debil(raw, self.config.min_bytes_unicos) is None
             and abierta.datos.get("tipo_anomalia") == "clave_debil"
         ):
             # Si era por clave débil y ahora tiene una clave válida, se resuelve
             return False
 
-        # Si han pasado 24 horas sin reincidencia del cambio, se resuelve
-        return (ctx.ahora - abierta.actualizada_en).total_seconds() <= 86400
+        # Si han pasado resolver_h horas sin reincidencia del cambio, se resuelve
+        return (ctx.ahora - abierta.actualizada_en).total_seconds() <= (self.config.resolver_h * 3600)

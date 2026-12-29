@@ -51,6 +51,12 @@ class ReglaGatewayNoTraffic:
             silencio_s = (ctx.ahora - gw.last_lora_rx_at).total_seconds()
             silencio_min = silencio_s / 60.0
 
+            # Si la pasarela tampoco ha dado señales de vida por MQTT desde su última recepción LoRa
+            # (es decir, está completamente desconectada), la incidencia corresponde a gateway-offline.
+            silencio_mqtt_s = (ctx.ahora - gw.last_seen_at).total_seconds()
+            if gw.last_seen_at <= gw.last_lora_rx_at and silencio_mqtt_s >= 900:
+                continue
+
             if silencio_s >= self.config.ventana_s:
                 nodo_info = ctx.estado.nodes.get(gw.gateway_id)
                 nombre_corto = (nodo_info.short if nodo_info else None) or gw.gateway_id

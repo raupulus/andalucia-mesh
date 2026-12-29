@@ -2,6 +2,7 @@
 
 import statistics
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from detector.motor.estado import EstadoGateway, EstadoMotor, EstadoNodo
 
@@ -58,6 +59,43 @@ class LineasBase:
         limite = ahora - timedelta(seconds=ventana_s)
         nodos_unicos = {node_id for ts, node_id in estado.mesh_recent_nodes if ts >= limite}
         return len(nodos_unicos), list(nodos_unicos)
+
+    def registrar_muestra_malla(
+        self,
+        estado: EstadoMotor,
+        ahora: datetime,
+        ventana_s: int = 120,
+        tz_name: str = "Europe/Madrid",
+    ) -> None:
+        """Muestrea el recuento de nodos únicos recientes en la cubeta de la hora local actual."""
+        try:
+            hora_local = ahora.astimezone(ZoneInfo(tz_name)).hour
+        except Exception:
+            hora_local = ahora.hour
+        total_recientes, _ = self.actividad_malla_reciente(estado, ahora, ventana_s=ventana_s)
+        cubeta = estado.mesh_hourly_samples.get(hora_local)
+        if cubeta is not None:
+            cubeta.append(total_recientes)
+
+    def base_actividad_malla(
+        self,
+        estado: EstadoMotor,
+        ahora: datetime,
+        tz_name: str = "Europe/Madrid",
+        minimo_nominal: float = 10.0,
+    ) -> float:
+        """Calcula la mediana histórica de actividad en la misma hora local (o valor nominal si no hay historia)."""
+        if not self.tiene_historia_minima(estado.started_at, ahora):
+            return minimo_nominal
+        try:
+            hora_local = ahora.astimezone(ZoneInfo(tz_name)).hour
+        except Exception:
+            hora_local = ahora.hour
+        muestras = estado.mesh_hourly_samples.get(hora_local)
+        if not muestras or len(muestras) < 3:
+            return minimo_nominal
+        mediana = float(statistics.median(muestras))
+        return max(1.0, mediana)
 
     def saturacion_provincial(
         self,

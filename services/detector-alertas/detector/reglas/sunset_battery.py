@@ -17,7 +17,7 @@ class ConfigSunsetBattery(BaseModel):
     hora_evaluacion: int = 20  # 20:00 hora peninsular española
     umbral_medio: int = 60
     umbral_alto: int = 40
-    resolver: int = 60
+    resolver: int = 70
     tz: str = "Europe/Madrid"
 
 
@@ -129,13 +129,14 @@ class ReglaSunsetBattery:
         if ctx.umbrales is not None:
             gestor = ctx.umbrales
             umbrales_rtr = gestor.obtener_grupo("ROUTER")
-            umbral_resolucion = (
-                umbrales_rtr.sunset_battery_min_pct
-                if umbrales_rtr.sunset_battery_min_pct > 0
-                else float(self.config.resolver)
+            umbral_resolucion = max(
+                umbrales_rtr.battery_resolution_pct,
+                umbrales_rtr.sunset_battery_min_pct,
             )
+            if umbral_resolucion <= 0:
+                umbral_resolucion = float(self.config.resolver)
         else:
             umbral_resolucion = float(self.config.resolver)
 
-        # Se resuelve si el nivel supera el umbral de resolución o sale el sol y recarga (> 60%)
+        # Se resuelve si el nivel supera el umbral de histéresis de recarga (> 70% por defecto)
         return ult_bat <= umbral_resolucion

@@ -61,8 +61,16 @@ class ReglaRebootLoop:
         reinicios_10m = [r for r in ctx.nodo.reboots_24h if r >= limite_10m]
         reinicios_5m = [r for r in ctx.nodo.reboots_24h if r >= limite_5m]
 
-        nodeinfo_10m = [r for r in ctx.nodo.nodeinfo_timestamps_1h if r >= limite_10m]
-        nodeinfo_5m = [r for r in ctx.nodo.nodeinfo_timestamps_1h if r >= limite_5m]
+        uptime_estable = (
+            ctx.nodo.last_uptime_seconds is not None
+            and ctx.nodo.last_uptime_seconds >= self.config.uptime_arranque_s
+        )
+        if uptime_estable:
+            nodeinfo_10m = []
+            nodeinfo_5m = []
+        else:
+            nodeinfo_10m = [r for r in ctx.nodo.nodeinfo_timestamps_1h if r >= limite_10m]
+            nodeinfo_5m = [r for r in ctx.nodo.nodeinfo_timestamps_1h if r >= limite_5m]
 
         # Los reinicios pueden observarse por caídas de uptime o por emisiones de arranque nodeinfo
         cuenta_10m = max(len(reinicios_10m), len(nodeinfo_10m))
@@ -118,5 +126,7 @@ class ReglaRebootLoop:
 
         limite_resolucion = ctx.ahora - timedelta(minutes=self.config.resolver_min)
         reinicios_en_ventana = [r for r in nodo.reboots_24h if r >= limite_resolucion]
+        if nodo.last_uptime_seconds is not None and nodo.last_uptime_seconds >= self.config.uptime_arranque_s:
+            return len(reinicios_en_ventana) > 0
         nodeinfo_en_ventana = [r for r in nodo.nodeinfo_timestamps_1h if r >= limite_resolucion]
         return (len(reinicios_en_ventana) + len(nodeinfo_en_ventana)) > 0

@@ -47,7 +47,6 @@ class UmbralesConfig(BaseModel):
     @classmethod
     def por_defecto(cls) -> "UmbralesConfig":
         """Genera la configuración con la matriz de calibración estándar de Andalucía Mesh."""
-        ahora = datetime.now(UTC)
         return cls(
             router=UmbralesGrupo(
                 hop_limit_recommended=3,

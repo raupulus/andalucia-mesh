@@ -88,6 +88,6 @@ class ReglaPositionFlood:
         if nodo is None:
             return True
 
-        limite = ctx.ahora - timedelta(minutes=15)
+        limite = ctx.ahora - timedelta(minutes=self.config.resolver_min)
         recientes = [t for t in nodo.position_timestamps_1h if t >= limite]
         return len(recientes) > 1

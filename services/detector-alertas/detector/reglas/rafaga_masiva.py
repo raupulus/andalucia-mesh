@@ -41,8 +41,8 @@ class ReglaRafagaMasiva:
             ventana_s=self.config.ventana_s,
         )
 
-        # Base nominal de actividad o aprendida
-        base = 10.0
+        # Línea base histórica aprendida en la misma franja horaria (o 10.0 nominal sin historia)
+        base = ctx.bases.base_actividad_malla(ctx.estado, ctx.ahora)
         umbral = max(self.config.nodos_minimos, int(self.config.factor_linea_base * base))
 
         if total_nodos >= umbral:

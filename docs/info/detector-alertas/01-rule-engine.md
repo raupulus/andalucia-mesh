@@ -172,4 +172,4 @@ Cada `SNAPSHOT_S` y en `SIGTERM`: estado de nodos, gateways, ids conocidos y bas
 - Dado `reglas.yaml` con un riesgo inexistente / Cuando se guarda / Entonces sigue la configuración anterior y `/health.config` muestra el error.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-17
+> Creado: 2026-10-07 · Última revisión: 2026-12-29

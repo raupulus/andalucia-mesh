@@ -638,3 +638,123 @@ def test_asymmetric_link() -> None:
     # Delta mejora a 3 dB -> se resuelve (sigue_activa False)
     estado.rf_links[("!rtr_cima", "!cli_fijo")] = (t0, 9.0)
     assert regla.sigue_activa(ctx_cli, abierta) is False
+
+
+def test_gateway_no_traffic_no_duplica_cuando_gateway_esta_offline() -> None:
+    """Verifica que si el gateway está desconectado de MQTT (sin latidos), no abre gateway-no-traffic."""
+    regla = ReglaGatewayNoTraffic(ConfigGatewayNoTraffic(ventana_s=3600, umbral_min=60.0))
+    estado = EstadoMotor()
+    bases = LineasBase()
+    t0 = datetime(2026, 10, 1, 14, 0, 0, tzinfo=UTC)
+
+    # Gateway desconectado del todo desde hace 90 min (last_seen_at == last_lora_rx_at)
+    gw_caido = estado.obtener_o_crear_gateway("!gw_caido", t0 - timedelta(minutes=90))
+    gw_caido.has_prior_traffic = True
+    gw_caido.last_seen_at = t0 - timedelta(minutes=90)
+    gw_caido.last_lora_rx_at = t0 - timedelta(minutes=90)
+
+    ctx_tick = Contexto(
+        ahora=t0,
+        evento=Tick(ahora=t0),
+        nodo=None,
+        estado=estado,
+        bases=bases,
+        config=regla.config,
+        general=ConfigGeneral(),
+        es_infraestructura=lambda _: True,
+    )
+    assert len(regla.comprobar(ctx_tick)) == 0
+
+    # Si envía un map_report propio a las 13:55 (sigue vivo en MQTT pero sin oír LoRa), sí alerta
+    pkt_map = PaqueteDecodificado(
+        packet_id=901,
+        from_node_id="!gw_caido",
+        to="^all",
+        portnum="map_report",
+        payload={},
+        rx_first=(t0 - timedelta(minutes=5)).isoformat(),
+    )
+    estado.registrar_paquete(pkt_map, t0 - timedelta(minutes=5))
+    alts = regla.comprobar(ctx_tick)
+    assert len(alts) == 1
+    assert alts[0].nodo == "!gw_caido"
+
+
+def test_key_security_cambio_clave_no_repite_en_paquetes_posteriores() -> None:
+    """Verifica en flujo real de estado que tras cambiar de clave una vez, los siguientes paquetes con la nueva clave no redisparan."""
+    regla = ReglaKeySecurity(ConfigKeySecurity(min_bytes_unicos=16, resolver_h=24))
+    estado = EstadoMotor()
+    bases = LineasBase()
+    t0 = datetime(2026, 10, 1, 12, 0, 0, tzinfo=UTC)
+
+    k1 = base64.b64encode(bytes((i * 7 + 3) % 256 for i in range(32))).decode("ascii")
+    k2 = base64.b64encode(bytes((i * 11 + 9) % 256 for i in range(32))).decode("ascii")
+
+    # 1. Primer paquete con clave k1 -> sin alerta
+    pkt1 = PaqueteDecodificado(
+        packet_id=1,
+        from_node_id="!n1",
+        to="^all",
+        portnum="nodeinfo",
+        payload={"public_key": k1},
+        rx_first=t0.isoformat(),
+    )
+    estado.registrar_paquete(pkt1, t0)
+    nodo = estado.nodes["!n1"]
+    assert len(regla.comprobar(Contexto(
+        ahora=t0,
+        evento=pkt1,
+        nodo=nodo,
+        estado=estado,
+        bases=bases,
+        config=regla.config,
+        general=ConfigGeneral(),
+        es_infraestructura=lambda _: False,
+    ))) == 0
+
+    # 2. Segundo paquete cambia a k2 -> alerta cambio_clave
+    t1 = t0 + timedelta(hours=1)
+    pkt2 = PaqueteDecodificado(
+        packet_id=2,
+        from_node_id="!n1",
+        to="^all",
+        portnum="nodeinfo",
+        payload={"public_key": k2},
+        rx_first=t1.isoformat(),
+    )
+    estado.registrar_paquete(pkt2, t1)
+    alts_cambio = regla.comprobar(Contexto(
+        ahora=t1,
+        evento=pkt2,
+        nodo=nodo,
+        estado=estado,
+        bases=bases,
+        config=regla.config,
+        general=ConfigGeneral(),
+        es_infraestructura=lambda _: False,
+    ))
+    assert len(alts_cambio) == 1
+    assert alts_cambio[0].datos["tipo_anomalia"] == "cambio_clave"
+
+    # 3. Tercer paquete 2 días después con la misma k2 -> NO debe volver a alertar
+    t2 = t1 + timedelta(days=2)
+    pkt3 = PaqueteDecodificado(
+        packet_id=3,
+        from_node_id="!n1",
+        to="^all",
+        portnum="nodeinfo",
+        payload={"public_key": k2},
+        rx_first=t2.isoformat(),
+    )
+    estado.registrar_paquete(pkt3, t2)
+    alts_estable = regla.comprobar(Contexto(
+        ahora=t2,
+        evento=pkt3,
+        nodo=nodo,
+        estado=estado,
+        bases=bases,
+        config=regla.config,
+        general=ConfigGeneral(),
+        es_infraestructura=lambda _: False,
+    ))
+    assert len(alts_estable) == 0

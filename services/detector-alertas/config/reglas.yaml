@@ -69,7 +69,7 @@ sunset-battery:
   hora_evaluacion: 20          # 20:00 h locales peninsulares
   umbral_medio: 60             # router < 60% al anochecer -> medio
   umbral_alto: 40              # router < 40% al anochecer -> alto
-  resolver: 60
+  resolver: 70                 # histéresis de recarga (> 70%)
   tz: Europe/Madrid
 
 traceroute-flood:

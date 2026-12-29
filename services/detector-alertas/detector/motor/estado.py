@@ -49,6 +49,7 @@ class EstadoNodo:
     # Identidad criptográfica
     public_key: str | None = None
     previous_keys: list[str] = field(default_factory=list)
+    last_key_change_at: datetime | None = None
 
     # Posiciones geográficas de las últimas 24 h: tuplas de (timestamp, latitud, longitud)
     positions_24h: deque[tuple[datetime, float, float]] = field(default_factory=lambda: deque(maxlen=200))
@@ -132,8 +133,10 @@ class EstadoNodo:
         # Clave pública
         key = payload.get("public_key")
         if key and isinstance(key, str):
-            if self.public_key and self.public_key != key and self.public_key not in self.previous_keys:
-                self.previous_keys.append(self.public_key)
+            if self.public_key and self.public_key != key:
+                if self.public_key not in self.previous_keys:
+                    self.previous_keys.append(self.public_key)
+                self.last_key_change_at = ahora
             self.public_key = key
 
         # Firmware reportado en payload (nodeinfo)
@@ -186,7 +189,9 @@ class EstadoNodo:
             self.position_timestamps_1h.append(ahora)
             self.telemetry_emissions_1h.append((ahora, "position"))
         elif pkt.portnum == "nodeinfo":
-            self.nodeinfo_timestamps_1h.append(ahora)
+            # Solo contabilizar como posible baliza de arranque en difusión si no consta un uptime alto estable
+            if es_broadcast and (self.last_uptime_seconds is None or self.last_uptime_seconds < 180):
+                self.nodeinfo_timestamps_1h.append(ahora)
             self.telemetry_emissions_1h.append((ahora, "nodeinfo"))
         elif pkt.portnum == "telemetry":
             variant = "device_metrics"
@@ -270,8 +275,18 @@ class EstadoGateway:
     reception_intervals: deque[float] = field(default_factory=lambda: deque(maxlen=50))
     _last_reception_time: datetime | None = None
 
+    def registrar_latido_mqtt(self, seen_at: datetime) -> None:
+        """Registra actividad MQTT propia del gateway (ej. map_report) sin alterar su última recepción LoRa."""
+        if seen_at > self.last_seen_at:
+            self.last_seen_at = seen_at
+        if self._last_reception_time is not None:
+            delta_s = (seen_at - self._last_reception_time).total_seconds()
+            if delta_s > 0:
+                self.reception_intervals.append(delta_s)
+        self._last_reception_time = seen_at
+
     def registrar_recepcion(self, rx_at: datetime) -> None:
-        """Registra la recepción de un paquete subido por este gateway."""
+        """Registra la recepción LoRa de un paquete subido por este gateway."""
         self.last_seen_at = rx_at
         self.last_lora_rx_at = rx_at
         self.has_prior_traffic = True
@@ -294,6 +309,10 @@ class EstadoMotor:
         self.known_ids_90d: dict[str, datetime] = {}
         # Muestras de nodos únicos en ventana de 2 minutos para actividad de malla
         self.mesh_recent_nodes: deque[tuple[datetime, str]] = deque(maxlen=10000)
+        # Serie histórica por hora local (0..23) de nodos únicos en 2 min (7 días ≈ 420 muestras/hora)
+        self.mesh_hourly_samples: dict[int, deque[int]] = {
+            h: deque(maxlen=420) for h in range(24)
+        }
         # Enlaces de radiofrecuencia dirigidos observados: (src_id, dst_id) -> (seen_at, snr)
         self.rf_links: dict[tuple[str, str], tuple[datetime, float]] = {}
 
@@ -319,7 +338,12 @@ class EstadoMotor:
         nodo.registrar_paquete(pkt, current_time)
         self.known_ids_90d[pkt.from_node_id] = current_time
 
-        # 2. Gateways receptores
+        # 2. Actividad MQTT propia si es un map_report de pasarela conocida o declarada
+        if pkt.portnum == "map_report" or (pkt.from_node and pkt.from_node.is_gateway):
+            gw_propio = self.obtener_o_crear_gateway(pkt.from_node_id, current_time)
+            gw_propio.registrar_latido_mqtt(current_time)
+
+        # 3. Gateways receptores
         for rx in pkt.receptions:
             gw = self.obtener_o_crear_gateway(rx.gateway, current_time)
             gw_rx_at = current_time
@@ -331,7 +355,10 @@ class EstadoMotor:
                         gw_rx_at = datetime.fromisoformat(str(rx.at).replace("Z", "+00:00"))
                 except Exception:
                     gw_rx_at = current_time
-            gw.registrar_recepcion(gw_rx_at)
+            if pkt.portnum == "map_report" or rx.gateway == pkt.from_node_id:
+                gw.registrar_latido_mqtt(gw_rx_at)
+            else:
+                gw.registrar_recepcion(gw_rx_at)
 
         # 3. Registro para cálculo de ráfagas simultáneas de malla
         self.mesh_recent_nodes.append((current_time, pkt.from_node_id))
