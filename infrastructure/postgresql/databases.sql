@@ -123,8 +123,8 @@ CREATE EXTENSION IF NOT EXISTS timescaledb;
 -- Permisos para el rol de solo lectura del portal
 GRANT CONNECT ON DATABASE snm_ingest TO portal_lector_ingesta;
 GRANT USAGE ON SCHEMA public TO portal_lector_ingesta;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO portal_lector_ingesta;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON SEQUENCES TO portal_lector_ingesta;
+ALTER DEFAULT PRIVILEGES FOR ROLE snm_ingest IN SCHEMA public GRANT SELECT ON TABLES TO portal_lector_ingesta;
+ALTER DEFAULT PRIVILEGES FOR ROLE snm_ingest IN SCHEMA public GRANT SELECT ON SEQUENCES TO portal_lector_ingesta;
 
 -- =============================================================================
 -- 4. Permisos de solo lectura en snm_detector
@@ -134,8 +134,8 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON SEQUENCES TO portal_le
 
 GRANT CONNECT ON DATABASE snm_detector TO portal_lector_alertas;
 GRANT USAGE ON SCHEMA public TO portal_lector_alertas;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO portal_lector_alertas;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON SEQUENCES TO portal_lector_alertas;
+ALTER DEFAULT PRIVILEGES FOR ROLE snm_detector IN SCHEMA public GRANT SELECT ON TABLES TO portal_lector_alertas;
+ALTER DEFAULT PRIVILEGES FOR ROLE snm_detector IN SCHEMA public GRANT SELECT ON SEQUENCES TO portal_lector_alertas;
 
 -- =============================================================================
 -- Fin del aprovisionamiento de bases de datos

@@ -2,6 +2,7 @@
 
 import hashlib
 import ipaddress
+import logging
 import os
 import re
 import sys
@@ -14,10 +15,15 @@ import yaml
 from nucleo.config import ConfiguracionBase
 from webhooks.red_segura import validar_url_carga
 
+logger = logging.getLogger("webhooks.configuracion")
+
 REGEX_NOMBRE = re.compile(r"^[a-z0-9-]{1,40}$")
+REGEX_IDENTIFICADOR = re.compile(r"^[a-z0-9-]+$")
 REGEX_NODO = re.compile(r"^![0-9a-f]{8}$")
 CLAVES_PERMITIDAS = {"nombre", "url", "riesgos", "tipos", "provincias", "nodos"}
 PROVINCIAS_VALIDAS = {"ES-AL", "ES-CA", "ES-CO", "ES-GR", "ES-H", "ES-J", "ES-MA", "ES-SE", "FUERA"}
+RIESGOS_CONOCIDOS = {"bajo", "medio", "alto"}
+TIPOS_CONOCIDOS = {"infraestructura", "clientes"}
 
 
 @dataclass
@@ -66,6 +72,15 @@ class ConfiguracionWebhooks(ConfiguracionBase):
         """Carga y valida los destinos definidos en webhooks.yaml."""
         ruta = Path(self.webhooks_archivo)
         if not ruta.exists():
+            return []
+        if ruta.is_dir():
+            logger.warning(
+                "La ruta %s es un directorio (probable bind-mount de archivo inexistente en host); "
+                "operando con 0 destinos estáticos.",
+                ruta,
+            )
+            return []
+        if not ruta.is_file():
             return []
 
         try:
@@ -130,14 +145,46 @@ class ConfiguracionWebhooks(ConfiguracionBase):
 
             # Filtros
             riesgos = entrada.get("riesgos")
-            if riesgos is not None and not isinstance(riesgos, list):
-                sys.stderr.write(f"ERROR en destino '{nombre}', campo 'riesgos': debe ser una lista de cadenas\n")
-                sys.exit(1)
+            riesgos_limpios: list[str] | None = None
+            if riesgos is not None:
+                if not isinstance(riesgos, list):
+                    sys.stderr.write(f"ERROR en destino '{nombre}', campo 'riesgos': debe ser una lista de cadenas\n")
+                    sys.exit(1)
+                riesgos_limpios = []
+                for r_item in riesgos:
+                    if not isinstance(r_item, str) or not REGEX_IDENTIFICADOR.match(r_item.strip().lower()):
+                        sys.stderr.write(f"ERROR en destino '{nombre}', riesgo inválido: {r_item}\n")
+                        sys.exit(1)
+                    r_norm = r_item.strip().lower()
+                    if r_norm not in RIESGOS_CONOCIDOS:
+                        logger.warning(
+                            "Destino '%s': riesgo '%s' fuera del catálogo estándar (%s)",
+                            nombre,
+                            r_norm,
+                            ", ".join(sorted(RIESGOS_CONOCIDOS)),
+                        )
+                    riesgos_limpios.append(r_norm)
 
             tipos = entrada.get("tipos")
-            if tipos is not None and not isinstance(tipos, list):
-                sys.stderr.write(f"ERROR en destino '{nombre}', campo 'tipos': debe ser una lista de cadenas\n")
-                sys.exit(1)
+            tipos_limpios: list[str] | None = None
+            if tipos is not None:
+                if not isinstance(tipos, list):
+                    sys.stderr.write(f"ERROR en destino '{nombre}', campo 'tipos': debe ser una lista de cadenas\n")
+                    sys.exit(1)
+                tipos_limpios = []
+                for t_item in tipos:
+                    if not isinstance(t_item, str) or not REGEX_IDENTIFICADOR.match(t_item.strip().lower()):
+                        sys.stderr.write(f"ERROR en destino '{nombre}', tipo inválido: {t_item}\n")
+                        sys.exit(1)
+                    t_norm = t_item.strip().lower()
+                    if t_norm not in TIPOS_CONOCIDOS:
+                        logger.warning(
+                            "Destino '%s': tipo '%s' fuera del catálogo estándar (%s)",
+                            nombre,
+                            t_norm,
+                            ", ".join(sorted(TIPOS_CONOCIDOS)),
+                        )
+                    tipos_limpios.append(t_norm)
 
             provincias = entrada.get("provincias")
             if provincias is not None:
@@ -168,8 +215,8 @@ class ConfiguracionWebhooks(ConfiguracionBase):
                     url=url,
                     host=host,
                     url_hash=url_hash,
-                    riesgos=[r.lower() for r in riesgos] if riesgos else None,
-                    tipos=[t.lower() for t in tipos] if tipos else None,
+                    riesgos=riesgos_limpios or None,
+                    tipos=tipos_limpios or None,
                     provincias=provincias,
                     nodos=nodos,
                     secreto=secreto.strip(),

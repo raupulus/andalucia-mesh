@@ -44,11 +44,16 @@ fi
 
 # 3. Ajustar permisos del volumen para el socket Unix compartido
 # Usuario detector-alertas (10501), grupo compartido snm-socket (10500), modo SGID 2770
-if [[ -d "${VOLUME_DIR}" ]]; then
+if [[ "${EUID}" -eq 0 ]] && [[ -d "${VOLUME_DIR}" ]]; then
     echo "[INFO] Aplicando permisos de seguridad al directorio del socket (${VOLUME_DIR})..."
-    chown -R 10501:10500 "${VOLUME_DIR}" || true
-    chmod 2770 "${VOLUME_DIR}" || true
+    chown -R 10501:10500 "${VOLUME_DIR}"
+    chmod 2770 "${VOLUME_DIR}"
     echo "[OK] Permisos 2770 (10501:10500) aplicados al socket."
+else
+    echo "[INFO] Aplicando permisos 2770 (10501:10500) al volumen '${VOLUME_NAME}' mediante contenedor efímero..."
+    docker run --rm --user 0:0 -v "${VOLUME_NAME}:/run/snm" debian:trixie-slim \
+        sh -c "chown -R 10501:10500 /run/snm && chmod 2770 /run/snm"
+    echo "[OK] Permisos 2770 (10501:10500) aplicados al volumen '${VOLUME_NAME}'."
 fi
 
 echo "=========================================================="

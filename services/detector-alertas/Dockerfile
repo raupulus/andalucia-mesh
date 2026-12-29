@@ -25,7 +25,11 @@ RUN uv sync --frozen --no-dev
 # ------------------------------------------------------------------------------
 FROM python:3.13-slim AS runtime
 
-RUN groupadd -g 10500 snm && useradd -u 10501 -g 10500 -m -s /bin/false snm
+RUN groupadd -g 10500 snm \
+    && useradd -u 10501 -g 10500 -m -s /bin/false snm \
+    && mkdir -p /run/snm \
+    && chown 10501:10500 /run/snm \
+    && chmod 2770 /run/snm
 
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv

@@ -53,21 +53,23 @@ log_statement = 'none'                   # nunca 'ddl' ni 'all': las claves de A
 ### Acceso: `/etc/postgresql/17/main/pg_hba.conf` (completo)
 
 ```text
-# TYPE  DATABASE      USER                   ADDRESS          METHOD
-local   all           postgres                                peer
-local   all           all                                     peer
-host    all           all                    127.0.0.1/32     scram-sha-256
-host    all           all                    ::1/128          scram-sha-256
-host    portal        portal                 172.30.0.0/24    scram-sha-256
-host    meshview      meshview               172.30.0.0/24    scram-sha-256
-host    ingest        ingest                 172.30.0.0/24    scram-sha-256
-host    ingest        portal_lector_ingesta  172.30.0.0/24    scram-sha-256
-host    alertas       alertas                172.30.0.0/24    scram-sha-256
-host    alertas       portal_lector_alertas  172.30.0.0/24    scram-sha-256
-host    peersync      peersync               172.30.0.0/24    scram-sha-256
-host    bot_telegram  bot_telegram           172.30.0.0/24    scram-sha-256
-host    bot_discord   bot_discord            172.30.0.0/24    scram-sha-256
-host    webhooks      webhooks               172.30.0.0/24    scram-sha-256
+# TYPE  DATABASE          USER                   ADDRESS          METHOD
+local   all               postgres                                peer
+local   all               all                                     peer
+host    all               all                    127.0.0.1/32     scram-sha-256
+host    all               all                    ::1/128          scram-sha-256
+host    snm_portal        snm_portal             172.30.0.0/24    scram-sha-256
+host    snm_meshview      snm_meshview           172.30.0.0/24    scram-sha-256
+host    snm_ingest        snm_ingest             172.30.0.0/24    scram-sha-256
+host    snm_ingest        portal_lector_ingesta  172.30.0.0/24    scram-sha-256
+host    snm_detector      snm_detector           172.30.0.0/24    scram-sha-256
+host    snm_detector      portal_lector_alertas  172.30.0.0/24    scram-sha-256
+host    snm_potato        snm_potato             172.30.0.0/24    scram-sha-256
+host    snm_chatws        snm_chatws             172.30.0.0/24    scram-sha-256
+host    peersync          peersync               172.30.0.0/24    scram-sha-256
+host    snm_bot_telegram  snm_bot_telegram       172.30.0.0/24    scram-sha-256
+host    snm_bot_discord   snm_bot_discord        172.30.0.0/24    scram-sha-256
+host    snm_webhooks      snm_webhooks           172.30.0.0/24    scram-sha-256
 # Nada más: cualquier otra combinación base/rol/origen se rechaza.
 ```
 
@@ -164,7 +166,7 @@ WHERE grantee LIKE 'portal_lector_%'
 ## Contratos propios
 
 - `DB_HOST=172.30.0.1`, `DB_PORT=5432`, `scram-sha-256`, origen `172.30.0.0/24`.
-- 8 bases con propietario homónimo; `portal_lector_ingesta` y `portal_lector_alertas` con solo lectura de `api_*`.
+- 10 bases (`snm_portal`, `snm_meshview`, `snm_ingest`, `snm_detector`, `snm_potato`, `snm_chatws`, `peersync`, `snm_bot_telegram`, `snm_bot_discord`, `snm_webhooks`) con propietario homónimo; `portal_lector_ingesta` y `portal_lector_alertas` con solo lectura de `api_*` y `ALTER DEFAULT PRIVILEGES FOR ROLE snm_ingest / snm_detector`.
 - Las migraciones de los dueños conceden los `GRANT SELECT` sobre `api_*` y nunca usan `security_invoker`.
 
 ## Unidades de trabajo
@@ -187,4 +189,4 @@ WHERE grantee LIKE 'portal_lector_%'
 - **Dado** una actualización de TimescaleDB, **cuando** se ejecuta `upgrade-timescaledb.sh`, **entonces** `extversion` coincide con el paquete y la ingesta sigue escribiendo.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-07
+> Creado: 2026-10-07 · Última revisión: 2026-12-29

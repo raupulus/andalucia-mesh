@@ -28,6 +28,8 @@ fi
 # 2. Configuración de directorios y permisos en servidor
 echo "[INFO] Creando estructura de directorios persistentes..."
 STORAGE_DIR="/var/www/storage/sur-nodos-en-mallas"
+mkdir -p "/srv/comun"
+chmod 0755 "/srv/comun"
 mkdir -p "${STORAGE_DIR}/common"
 mkdir -p "${STORAGE_DIR}/credenciales"
 mkdir -p "${STORAGE_DIR}/logs"

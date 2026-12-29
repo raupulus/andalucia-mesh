@@ -1,10 +1,10 @@
 """API HTTP interna para la gestión dinámica de destinos de webhooks desde el panel de operador."""
 
-from collections.abc import Awaitable, Callable
 import hashlib
 import json
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from urllib.parse import urlparse
 
 import aiohttp
@@ -13,8 +13,11 @@ from aiohttp import web
 from nucleo.base import GestorBase
 from webhooks.configuracion import (
     PROVINCIAS_VALIDAS,
+    REGEX_IDENTIFICADOR,
     REGEX_NODO,
     REGEX_NOMBRE,
+    RIESGOS_CONOCIDOS,
+    TIPOS_CONOCIDOS,
     ConfiguracionWebhooks,
 )
 from webhooks.cuerpo import calcular_firma_hmac, construir_cuerpo_webhook
@@ -116,13 +119,27 @@ class ApiInternaWebhooks:
         if riesgos is not None:
             if not isinstance(riesgos, list) or not all(isinstance(r, str) for r in riesgos):
                 return web.json_response({"ok": False, "error": "El campo 'riesgos' debe ser lista de cadenas"}, status=400)
-            lista_riesgos = [r.lower() for r in riesgos]
+            lista_riesgos = []
+            for r in riesgos:
+                r_norm = r.strip().lower()
+                if not REGEX_IDENTIFICADOR.match(r_norm):
+                    return web.json_response({"ok": False, "error": f"Identificador de riesgo no válido: {r}"}, status=400)
+                if r_norm not in RIESGOS_CONOCIDOS:
+                    logger.warning("API interna destino '%s': riesgo '%s' fuera del catálogo estándar", nombre, r_norm)
+                lista_riesgos.append(r_norm)
 
         lista_tipos: list[str] | None = None
         if tipos is not None:
             if not isinstance(tipos, list) or not all(isinstance(t, str) for t in tipos):
                 return web.json_response({"ok": False, "error": "El campo 'tipos' debe ser lista de cadenas"}, status=400)
-            lista_tipos = [t.lower() for t in tipos]
+            lista_tipos = []
+            for t in tipos:
+                t_norm = t.strip().lower()
+                if not REGEX_IDENTIFICADOR.match(t_norm):
+                    return web.json_response({"ok": False, "error": f"Identificador de tipo no válido: {t}"}, status=400)
+                if t_norm not in TIPOS_CONOCIDOS:
+                    logger.warning("API interna destino '%s': tipo '%s' fuera del catálogo estándar", nombre, t_norm)
+                lista_tipos.append(t_norm)
 
         lista_provincias: list[str] | None = None
         if provincias is not None:
@@ -219,7 +236,14 @@ class ApiInternaWebhooks:
                 if riesgos is not None:
                     if not isinstance(riesgos, list) or not all(isinstance(r, str) for r in riesgos):
                         return web.json_response({"ok": False, "error": "El campo 'riesgos' debe ser lista"}, status=400)
-                    nuevos_riesgos = [r.lower() for r in riesgos]
+                    nuevos_riesgos = []
+                    for r in riesgos:
+                        r_norm = r.strip().lower()
+                        if not REGEX_IDENTIFICADOR.match(r_norm):
+                            return web.json_response({"ok": False, "error": f"Identificador de riesgo no válido: {r}"}, status=400)
+                        if r_norm not in RIESGOS_CONOCIDOS:
+                            logger.warning("API interna destino '%s': riesgo '%s' fuera del catálogo estándar", nombre, r_norm)
+                        nuevos_riesgos.append(r_norm)
                 else:
                     nuevos_riesgos = None
 
@@ -229,7 +253,14 @@ class ApiInternaWebhooks:
                 if tipos is not None:
                     if not isinstance(tipos, list) or not all(isinstance(t, str) for t in tipos):
                         return web.json_response({"ok": False, "error": "El campo 'tipos' debe ser lista"}, status=400)
-                    nuevos_tipos = [t.lower() for t in tipos]
+                    nuevos_tipos = []
+                    for t in tipos:
+                        t_norm = t.strip().lower()
+                        if not REGEX_IDENTIFICADOR.match(t_norm):
+                            return web.json_response({"ok": False, "error": f"Identificador de tipo no válido: {t}"}, status=400)
+                        if t_norm not in TIPOS_CONOCIDOS:
+                            logger.warning("API interna destino '%s': tipo '%s' fuera del catálogo estándar", nombre, t_norm)
+                        nuevos_tipos.append(t_norm)
                 else:
                     nuevos_tipos = None
 

@@ -25,6 +25,8 @@ services:
         required: false
       - path: .env
         required: false
+    volumes:
+      - portal-mapa-cache:/var/www/html/public/cache/mapa
     mem_limit: 512m
     security_opt:
       - no-new-privileges:true
@@ -42,6 +44,8 @@ services:
     networks:
       - mesh
     command: ["php", "artisan", "schedule:work"]
+    environment:
+      AUTORUN_ENABLED: "false"
     env_file:
       - path: /srv/comun/.env
         required: false
@@ -49,6 +53,8 @@ services:
         required: false
       - path: .env
         required: false
+    volumes:
+      - portal-mapa-cache:/var/www/html/public/cache/mapa
     mem_limit: 512m
     security_opt:
       - no-new-privileges:true
@@ -59,7 +65,11 @@ services:
       retries: 3
       start_period: 10s
     depends_on:
-      - portal
+      portal:
+        condition: service_healthy
+
+volumes:
+  portal-mapa-cache:
 
 networks:
   mesh:

@@ -47,7 +47,15 @@ if [[ -n "${ENV_FILE}" ]]; then
         echo "DB_PASSWORD=\"${NEW_PASSWORD}\"" > "${ENV_FILE}"
     fi
 
-    # Permisos estrictos: solo lectura/escritura para el dueño
-    chmod 0600 "${ENV_FILE}"
-    echo "[OK] Archivo ${ENV_FILE} actualizado con permisos 0600."
+    # Permisos seguros compatibles con el usuario de despliegue y contenedores (TR-09)
+    OWNER_USER="${SUDO_USER:-root}"
+    if getent group www-data >/dev/null 2>&1; then
+        chown "${OWNER_USER}:www-data" "${ENV_FILE}"
+        chmod 0640 "${ENV_FILE}"
+        echo "[OK] Archivo ${ENV_FILE} actualizado con propiedad ${OWNER_USER}:www-data y permisos 0640."
+    else
+        chown "${OWNER_USER}" "${ENV_FILE}"
+        chmod 0600 "${ENV_FILE}"
+        echo "[OK] Archivo ${ENV_FILE} actualizado con permisos 0600."
+    fi
 fi

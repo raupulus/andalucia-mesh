@@ -154,8 +154,8 @@ Transversales (las de cada módulo están en su archivo):
 
 | Contenedor | Imagen | Redes | Volúmenes | Puertos | Publicación | Healthcheck |
 |---|---|---|---|---|---|---|
-| `portal` | `snm-portal:<versión>` | `mesh` | — | `127.0.0.1:8100:8080` | Nginx (`snm-portal.conf`) | `GET http://127.0.0.1:8080/healthcheck` |
-| `portal-tareas` | La misma | `mesh` | — | — | No se publica | Proceso `schedule:work` vivo |
+| `portal` | `snm-portal:<versión>` | `mesh` | `portal-mapa-cache:/var/www/html/public/cache/mapa` | `127.0.0.1:8100:8080` | Nginx (`snm-portal.conf`) | `GET http://127.0.0.1:8080/healthcheck` |
+| `portal-tareas` | La misma | `mesh` | `portal-mapa-cache:/var/www/html/public/cache/mapa` | — | No se publica | Proceso `schedule:work` vivo |
 
 Sitio de Nginx y cabeceras: `../infrastructure/03-nginx-dns.md`. `trustProxies(at: ['172.30.0.1'])`.
 
@@ -212,4 +212,4 @@ Actualización: nueva etiqueta git → `deploy.sh portal`.
 6. Las decisiones de detalle de la API y el panel están en sus módulos (11–14).
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-14
+> Creado: 2026-10-07 · Última revisión: 2026-12-29

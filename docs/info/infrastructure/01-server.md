@@ -90,8 +90,8 @@ docker volume create alertas-socket
 
 ```text
 /srv/repo/            checkout del repositorio (solo lo actualiza deploy.sh)
-/srv/comun/.env       configuración común (0644 root; sin secretos)
-/srv/<nombre>/        compose.yaml y configuración copiados del repositorio; .env propio (0600 root); datos/ si hay
+/srv/comun/.env       configuración común (0644 root; sin secretos, ni siquiera INTERNAL_API_SECRET)
+/srv/<nombre>/        compose.yaml y configuración copiados del repositorio; .env propio (0640 usuario:www-data, TR-09); datos/ si hay
 /etc/snm/             vigilancia.env (0600 root)
 /usr/local/lib/snm/   scripts del host: monitor.sh, deploy.sh
 /usr/local/bin/       snm-compose (envoltorio de docker compose)
@@ -184,4 +184,4 @@ Acciones ante cada umbral (`../overview.md`): disco → reducir retención de Me
 - **Dado** la RAM al 85 % durante 15 minutos, **cuando** corre la vigilancia, **entonces** llega un único aviso y no se repite cada 5 minutos.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-07
+> Creado: 2026-10-07 · Última revisión: 2026-12-29

@@ -187,12 +187,12 @@ Expuesta en el mismo puerto que `/health` (8080 en la red Docker `mesh`), proteg
 
 | Variable | Valor o ejemplo | Común o propia | Secreto |
 |---|---|---|---|
-| `WEBHOOKS_ARCHIVO` | `/app/config/webhooks.yaml` | Propia | No |
+| `WEBHOOKS_ARCHIVO` | `/app/config/webhooks.yaml` (si `WEBHOOKS_CONFIG_HOST` no se define en `.env`, monta `./config/webhooks.yaml` vacío; si la ruta montada fuera un directorio por error, avisa y opera con 0 destinos estáticos) | Propia | No |
 | `WEBHOOKS_TIMEOUT_S` | `10` | Propia | No |
 | `WEBHOOKS_CONCURRENCIA` | `10` | Propia | No |
 | `WEBHOOKS_FALLOS_DESACTIVAR` | `20` | Propia | No |
 | `WEBHOOKS_IPS_BLOQUEADAS` | IPv4 pública y `/64` IPv6 del servidor (p. ej. `203.0.113.10,2001:db8:1:2::/64`) | Propia | No |
-| `INTERNAL_API_SECRET` | Token compartido para endpoints internos en red `mesh` | Común / Propia | **Sí** |
+| `INTERNAL_API_SECRET` | Token compartido para endpoints internos en red `mesh` (definido solo en `.env` propios `0640`, nunca en `/srv/comun/.env`) | Propia | **Sí** |
 | `WEBHOOK_<NOMBRE>_SECRETO` | — (opcional si se usa YAML estático) | Propia | **Sí** |
 
 **Datos** (base `webhooks`; además `cursor` con `cliente = webhooks` y `esquema_migraciones` de `README.md` §6):
@@ -264,4 +264,4 @@ Expuesta en el mismo puerto que `/health` (8080 en la red Docker `mesh`), proteg
 10. **Reinicio a mitad.** Dadas 5 entregas pendientes, cuando se reinicia el contenedor, entonces salen en orden con el mismo cuerpo y la misma firma que antes, sin filas nuevas.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-08
+> Creado: 2026-10-07 · Última revisión: 2026-12-29
