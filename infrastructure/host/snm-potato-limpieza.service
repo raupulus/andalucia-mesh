@@ -1,5 +1,5 @@
 [Unit]
-Description=Purga de retención para PotatoMesh SQLite (Nodos 15d, Trazas 5d)
+Description=Purga de retención para PotatoMesh SQLite (Nodos 7d, Chat 3d, Posiciones/Telemetría/Trazas 2d)
 After=network.target
 
 [Service]

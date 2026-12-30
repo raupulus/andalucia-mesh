@@ -41,7 +41,7 @@ Clave (`from`, `id`), ventana de 15 min en memoria (LRU, hasta 200.000 claves). 
 
 | `portnum` | Endpoint PotatoMesh | Notas |
 |---|---|---|
-| `NODEINFO_APP` | `POST /api/nodes` | Nombres, `num`, `hwModel`, rol (`config_pb2.Config.DeviceConfig.Role.Name`), `lastHeard`; mezcla con la caché de métricas |
+| `NODEINFO_APP` | `POST /api/nodes` | Nombres, `num`, `hwModel`, rol (`config_pb2.Config.DeviceConfig.Role.Name`), `publicKey` (base64 cuando viene en `User`, obligatorio en PotatoMesh >= 1.0.0 para actualizar nodos vinculados por clave), `lastHeard`; mezcla con la caché de métricas |
 | `POSITION_APP` | `POST /api/positions` | Lat/lon en grados (`latitude_i` × 1e-7), altitud, precisión, `node_id`, `node_num` |
 | `TELEMETRY_APP` | `POST /api/telemetry` | Dispositivo, entorno y energía. Emite `telemetry.deviceMetrics` (camelCase) y `device_metrics` (snake_case) para actualizar tanto la tabla `telemetry` como las columnas del nodo en `nodes` |
 | `TEXT_MESSAGE_APP` | `POST /api/messages` | Solo canales (nunca directos). Incluye `channel` (índice) y `channel_name` (nombre canónico) para que las pestañas del chat se etiqueten por nombre y no por número de ranura |
@@ -51,7 +51,7 @@ Clave (`from`, `id`), ventana de 15 min en memoria (LRU, hasta 200.000 claves). 
 | MapReport | `POST /api/nodes` + `POST /api/positions` | Portnum 73 (`mqtt_pb2.MapReport`); nodos que solo informan por map report |
 | No descifrado | `POST /api/messages` como cifrado | Sin texto |
 
-Formato de cada cuerpo: el que envía el ingestor oficial de la versión fijada (campos camelCase desde 0.7.0 y claves snake_case en métricas para actualización directa del registro del nodo en SQLite). Los tests de contrato lo fijan contra `ghcr.io/l5yth/potato-mesh-web-linux-amd64:0.7.5`.
+Formato de cada cuerpo: el que envía el ingestor oficial de la versión fijada (campos camelCase desde 0.7.0, `publicKey` en `user` desde 1.0.0 y claves snake_case en métricas para actualización directa del registro del nodo en SQLite). Los tests de contrato lo fijan contra `ghcr.io/l5yth/potato-mesh-web-linux-amd64:1.0.0`.
 
 ### `/health` (puerto 8080, solo red `mesh`)
 
@@ -100,4 +100,4 @@ Sin base de datos: todo el estado es en memoria y se reconstruye solo.
 8. **Dado** un MapReport recibido directamente en `msh/EU_868/2/map/<node_id>` o vía `MAP_REPORT_APP` (73), **cuando** se procesa, **entonces** se extraen coordenadas y metadatos del nodo y se envían a `/api/nodes` y `/api/positions` con sus identificadores completos.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-09
+> Creado: 2026-10-07 · Última revisión: 2026-12-30

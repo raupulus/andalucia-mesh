@@ -3,7 +3,7 @@
 Integración del visor web y chat comunitario **PotatoMesh** para Andalucía Mesh.
 
 - **Repositorio Upstream:** [l5yth/potato-mesh](https://github.com/l5yth/potato-mesh)
-- **Imagen Fijada:** `ghcr.io/l5yth/potato-mesh-web-linux-amd64:0.7.5` (`@sha256:2ed2284f6eb96ba4473c45444f1e592a7d51a403b7ea8552f1b9c8eb20012927`)
+- **Imagen Fijada:** `ghcr.io/l5yth/potato-mesh-web-linux-amd64:1.0.0` (`@sha256:0a1e9e018f4c71a9437ba3e92638f746f0138071589a30ed546bf1101e6c12f8`)
 - **Documentación Canónica:** [`docs/info/potatomesh/README.md`](../../docs/info/potatomesh/README.md)
 
 ---
@@ -27,9 +27,9 @@ PotatoMesh actúa como visor comunitario accesible con soporte para:
 
 ## 3. Retención de Datos y Mantenimiento SQLite
 
-Para evitar el crecimiento ilimitado de SQLite y mantener la retención a 30 días fijada en la arquitectura del proyecto:
-- Se utiliza el script `limpieza.sql`.
-- Se ejecuta periódicamente mediante una unidad timer de systemd en el host (`snm-potato-limpieza.timer`) a las 03:30 h todos los días.
+Para evitar el crecimiento ilimitado de SQLite y acotar el consumo de DOM/RAM en los navegadores cliente:
+- Se utiliza el script `limpieza.sql` (nodos/vecinos/waypoints: 7 días; chat: 3 días; posiciones, telemetría y trazas: 2 días).
+- Se ejecuta cada 6 horas mediante una unidad timer de systemd en el host (`snm-potato-limpieza.timer`, `00/6:47`).
 
 ---
 
@@ -48,4 +48,4 @@ sudo chmod 0600 /srv/potatomesh/.env
 ```
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-07
+> Creado: 2026-10-07 · Última revisión: 2026-12-30

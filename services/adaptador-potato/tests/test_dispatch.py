@@ -5,6 +5,7 @@ incluyendo la conversión correcta de roles (CLIENT=0, ROUTER=2, CLIENT_HIDDEN=8
 campos snake_case y camelCase de telemetría y metadatos de nodos.
 """
 
+import base64
 from typing import Any
 import pytest
 from meshtastic.protobuf import config_pb2, mesh_pb2, mqtt_pb2, telemetry_pb2
@@ -87,6 +88,38 @@ def test_dispatch_nodeinfo_roles(processor: tuple[MqttProcessor, FakeSender]) ->
         assert node_entry["user"]["shortName"] == "Rau0"
         assert node_entry["user"]["longName"] == "Raupulus Base"
         assert node_entry["user"]["hwModel"] == "RPI_PICO2"
+        assert "publicKey" not in node_entry["user"]
+
+
+def test_dispatch_nodeinfo_includes_public_key(processor: tuple[MqttProcessor, FakeSender]) -> None:
+    """Verifica que NODEINFO_APP reenvía user.public_key en base64 para compatibilidad con PotatoMesh 1.0.0."""
+    proc, sender = processor
+    raw_pubkey = bytes(range(32))
+    user = mesh_pb2.User(
+        id="!5f3a3a29",
+        short_name="Rau0",
+        long_name="Raupulus Base",
+        hw_model=mesh_pb2.HardwareModel.RPI_PICO2,
+        role=config_pb2.Config.DeviceConfig.Role.CLIENT,
+        public_key=raw_pubkey,
+    )
+    data = mesh_pb2.Data(portnum=4, payload=user.SerializeToString())
+    packet = mesh_pb2.MeshPacket(id=54321, rx_snr=7.0)
+    setattr(packet, "from", 0x5F3A3A29)
+
+    proc._dispatch_payload(
+        packet=packet,
+        data=data,
+        channel_index=0,
+        channel_name="SFNarrow",
+        rx_time=1700000000,
+        node_id_str="!5f3a3a29",
+        from_node=0x5F3A3A29,
+    )
+
+    assert len(sender.enqueued_items) == 1
+    _, payload, _ = sender.enqueued_items[0]
+    assert payload["!5f3a3a29"]["user"]["publicKey"] == base64.b64encode(raw_pubkey).decode("ascii")
 
 
 def test_dispatch_telemetry_metrics(processor: tuple[MqttProcessor, FakeSender]) -> None:

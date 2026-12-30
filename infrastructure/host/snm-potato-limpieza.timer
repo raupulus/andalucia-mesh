@@ -1,9 +1,9 @@
 [Unit]
-Description=Temporizador diario de purga de datos para PotatoMesh (03:47 h)
+Description=Temporizador de purga de datos cada 6 horas para PotatoMesh
 After=network.target
 
 [Timer]
-OnCalendar=*-*-* 03:47:00
+OnCalendar=*-*-* 00/6:47:00
 Persistent=true
 
 [Install]

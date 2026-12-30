@@ -7,6 +7,7 @@ y mapea las cargas protobuf a las llamadas REST correspondientes de PotatoMesh.
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 import time
 from typing import Any
@@ -246,15 +247,23 @@ class MqttProcessor:
 
                 cached_metrics = self.sender.get_cached_node_metrics(node_id_str)
 
+                user_payload: dict[str, Any] = {
+                    "id": node_id_str,
+                    "shortName": user.short_name or None,
+                    "longName": user.long_name or None,
+                    "hwModel": hw_name,
+                    "role": role_name,
+                }
+                # En PotatoMesh >= 1.0.0 (SPEC NI2), los nodos con clave pública
+                # guardada solo aceptan actualizaciones NodeInfo que incluyan su publicKey.
+                if user.public_key:
+                    user_payload["publicKey"] = base64.b64encode(
+                        bytes(user.public_key)
+                    ).decode("ascii")
+
                 node_data: dict[str, Any] = {
                     "num": from_node,
-                    "user": {
-                        "id": node_id_str,
-                        "shortName": user.short_name or None,
-                        "longName": user.long_name or None,
-                        "hwModel": hw_name,
-                        "role": role_name,
-                    },
+                    "user": user_payload,
                     "hwModel": hw_name,
                     "lastHeard": rx_time,
                     "snr": packet.rx_snr,

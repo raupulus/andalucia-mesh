@@ -11,7 +11,7 @@
 
 ## 2. Alcance
 
-**Incluye:** contenedor web de PotatoMesh con versión fijada, configuración, páginas Markdown propias, plantilla de layout con badge de retención (CUST-04), limpieza periódica (nodos 15d, trazas 5d), y los dos servicios propios:
+**Incluye:** contenedor web de PotatoMesh con versión fijada (`1.0.0`), configuración, páginas Markdown propias, plantilla de layout y assets `:ro` (`CUST-04`, `CUST-05`, `CUST-06`), limpieza periódica cada 6 h (nodos 7d, chat 3d, posiciones/telemetría/trazas 2d), y los dos servicios propios:
 
 | Módulo | Archivo | Qué es | Complejidad |
 |---|---|---|---|
@@ -24,7 +24,7 @@
 
 | Componente | Versión | Notas |
 |---|---|---|
-| PotatoMesh web | `ghcr.io/l5yth/potato-mesh-web-linux-amd64:0.7.5` | Ruby (Sinatra + Puma), un único proceso; Apache-2.0. Nunca `latest` (la v0.7.0 rompió la API) |
+| PotatoMesh web | `ghcr.io/l5yth/potato-mesh-web-linux-amd64:1.0.0` | Ruby (Sinatra + Puma), un único proceso; Apache-2.0. Nunca `latest` (fijada con digest `@sha256`) |
 | Base de datos | SQLite (`mesh.db`) | Motor propio de PotatoMesh; no admite PostgreSQL |
 | Servicios propios | Python 3.13 sobre `python:3.13-slim-trixie` (fijar parche) | `uv` + `uv.lock`; `aiomqtt`, `meshtastic` (protobufs), `cryptography`, `httpx`, `asyncpg` (solo `sync-peers`), `aiohttp` (`/health`); versiones fijadas al crear |
 
@@ -73,10 +73,10 @@ Variables de los dos servicios propios: en sus módulos.
 
 | Dato | Dónde | Retención |
 |---|---|---|
-| `mesh.db` (nodos, mensajes, posiciones, telemetría, trazas, vecinos, waypoints) | Bind mount `/srv/potatomesh/datos/` → directorio de datos de la imagen (`$XDG_DATA_HOME/potato-mesh`) | **Trazas y saltos: 5 días**; **Nodos, chat, waypoints, posiciones, telemetría y vecinos: 15 días** con limpieza propia diaria a las 03:47 h (UT-04.4); la purga nativa de PotatoMesh (365 días, fija en su código) queda como red de seguridad |
+| `mesh.db` (nodos, mensajes, posiciones, telemetría, trazas, vecinos, waypoints) | Bind mount `/srv/potatomesh/datos/` → directorio de datos de la imagen (`$XDG_DATA_HOME/potato-mesh`) | **Posiciones, telemetría, trazas y saltos: 2 días**; **Chat (`messages`): 3 días**; **Nodos, vecinos, waypoints, `ingestor_activity` y `destinations`: 7 días** con limpieza propia cada 6 h (`00/6:47`, UT-04.4); la purga nativa de PotatoMesh (365 días, fija en su código) queda como red de seguridad |
 | Clave de instancia (`keyfile`) | `/srv/potatomesh/config/` → `$XDG_CONFIG_HOME/potato-mesh` | Permanente |
 | Páginas | `integrations/potatomesh/pages/` montado en `/app/pages:ro` | En git |
-| Layout con badge de retención | `integrations/potatomesh/views/layouts/app.erb` montado en `/app/views/layouts/app.erb:ro` | En git (CUST-04) |
+| Layout y ajustes frontend | `integrations/potatomesh/views/layouts/app.erb`, `public/assets/js/snm-custom.js` y `public/assets/js/app/main/constants.js` montados `:ro` | En git (`CUST-04`, `CUST-05`, `CUST-06`) |
 | Cursores de peers | PostgreSQL `peersync` (`sync-peers.md`) | Permanente |
 
 Páginas propias (Markdown, `<orden>-<slug>.md`, sin marcas de terceros salvo las permitidas):
@@ -90,14 +90,14 @@ Páginas propias (Markdown, `<orden>-<slug>.md`, sin marcas de terceros salvo la
 - **UT-04.1 — Integración PotatoMesh.** `integrations/potatomesh/`: `compose.yaml`, `.env.example` sin valores secretos, `pages/`, `views/layouts/app.erb` con badge de retención en navbar (CUST-04), `README.md` con versión fijada, enlace al repositorio y notas de actualización. *Aceptación:* `docker compose config` válido con `check-compose.sh`.
 - **UT-04.2 — Publicación.** Sitio de Nginx y comprobación de SSE sin búfer (`proxy_buffering off`). *Aceptación:* `curl -sN https://potato.${PROJECT_DOMAIN}/api/events` recibe latidos cada 15 s.
 - **UT-04.3 — Datos para copias.** `POTATOMESH_SQLITE` documentado para que el sistema de copias del operador haga `sqlite3 .backup` en caliente (fuera del proyecto). *Aceptación:* una copia hecha con `.backup` arranca en un contenedor aparte.
-- **UT-04.4 — Limpieza periódica (Nodos 15d, Trazas 5d).** `integrations/potatomesh/limpieza.sql` + `snm-potato-limpieza.timer` en el host (diario 03:47 h): `sqlite3 -cmd '.timeout 30000' "$POTATOMESH_SQLITE" < limpieza.sql` borra trazas de más de 5 días, y nodos inactivos, chat, waypoints, posiciones, telemetría y vecinos de más de 15 días usando marcas de tiempo UNIX enteras con `unixepoch()` (`TR-12`); `PRAGMA wal_checkpoint(TRUNCATE)` al final, sin `VACUUM` (bloquea). Los nombres de tablas y columnas son los del esquema de la versión fijada: se revisan en cada actualización. *Aceptación:* tras la ejecución no hay filas fuera de la ventana y PotatoMesh sigue respondiendo durante la limpieza.
+- **UT-04.4 — Limpieza periódica (Nodos 7d, Chat 3d, Posiciones/Telemetría/Trazas 2d).** `integrations/potatomesh/limpieza.sql` + `snm-potato-limpieza.timer` en el host (cada 6 h, `00/6:47`): `sqlite3 -cmd '.timeout 30000' "$POTATOMESH_SQLITE" < limpieza.sql` borra posiciones, telemetría, trazas y saltos > 2 días, mensajes > 3 días (o fuera de canales oficiales), y nodos inactivos, waypoints, vecinos, `ingestor_activity` y `destinations` > 7 días usando marcas de tiempo UNIX enteras con `unixepoch()` (`TR-12`); `PRAGMA wal_checkpoint(TRUNCATE)` al final, sin `VACUUM` (bloquea). Los nombres de tablas y columnas son los del esquema de la versión fijada (`1.0.0`): se revisan en cada actualización. *Aceptación:* tras la ejecución no hay filas fuera de la ventana y PotatoMesh sigue respondiendo durante la limpieza.
 - Módulos: UT-04.1.x (adaptador) y UT-04.2.x (sync-peers) en sus archivos.
 
 ## 8. Despliegue
 
 | Contenedor | Imagen | Redes | Volúmenes | Puertos | Publicación | Healthcheck |
 |---|---|---|---|---|---|---|
-| `potatomesh` | `ghcr.io/l5yth/potato-mesh-web-linux-amd64:0.7.5` | `mesh` | `/srv/potatomesh/datos`, `/srv/potatomesh/config`, `./pages:/app/pages:ro`, `./views/layouts/app.erb:/app/views/layouts/app.erb:ro` | `127.0.0.1:41447:41447` | Nginx (`snm-potatomesh.conf`) | `GET http://127.0.0.1:41447/version` cada 30 s |
+| `potatomesh` | `ghcr.io/l5yth/potato-mesh-web-linux-amd64:1.0.0` | `mesh` | `/srv/potatomesh/datos`, `/srv/potatomesh/config`, `./pages:/app/pages:ro`, `./views/layouts/app.erb:/app/views/layouts/app.erb:ro`, `./public/assets/js/snm-custom.js:/app/public/assets/js/snm-custom.js:ro`, `./public/assets/js/app/main/constants.js:/app/public/assets/js/app/main/constants.js:ro` | `127.0.0.1:41447:41447` | Nginx (`snm-potatomesh.conf`) | `GET http://127.0.0.1:41447/version` cada 30 s |
 | `adaptador-potato` | `snm-adaptador-potato:<versión>` | `mesh` | — | 8080 solo en `mesh` | No se publica | `GET /health` |
 | `sync-peers` | `snm-sync-peers:<versión>` | `mesh` | `./peers.json:/app/peers.json:ro` | 8080 solo en `mesh` | No se publica | `GET /health` |
 
@@ -119,13 +119,13 @@ Copia: diaria con `.backup`, etiqueta `potato`, 7 diarias (`../infrastructure/04
 
 ## 9. Definición de hecho
 
-- [x] `potato.${PROJECT_DOMAIN}` sirve PotatoMesh 0.7.5 por HTTPS con `SITE_NAME`, preset `#SFNarrow` y `868MHz`.
-- [x] Ningún archivo del contenedor sustituido; actualizar = cambiar la etiqueta.
+- [x] `potato.${PROJECT_DOMAIN}` sirve PotatoMesh 1.0.0 por HTTPS con `SITE_NAME`, preset `#SFNarrow` y `868MHz`.
+- [x] Ningún archivo del contenedor sustituido salvo volúmenes `:ro` catalogados (`CUST-04`, `CUST-05`, `CUST-06`).
 - [x] Federación desactivada (`/api/instances` sin anuncios propios).
 - [x] El chat muestra solo los 14 canales y una pestaña SFNarrow.
-- [x] SSE en vivo a través de Nginx.
+- [x] SSE en vivo a través de Nginx (`/api/events` sin búfer ni gzip).
 - [ ] Copia diaria verificada y restauración probada.
-- [x] Limpieza periódica activa con timer systemd (`snm-potato-limpieza.timer` a las 03:47 h): nodos a 15 días, trazas a 5 días; `mesh.db` estable.
+- [x] Limpieza periódica activa con timer systemd (`snm-potato-limpieza.timer` cada 6 h): nodos 7d, chat 3d, posiciones/telemetría/trazas 2d; `mesh.db` estable.
 - [x] Los dos servicios propios (`adaptador-potato` y `sync-peers`) cumplen su definición de hecho.
 
 ## 10. Escenarios de prueba
@@ -150,12 +150,12 @@ Copia: diaria con `.backup`, etiqueta `potato`, 7 diarias (`../infrastructure/04
 
 ## Decisiones de detalle
 
-1. Limpieza periódica (trazas 5 días; nodos, chat, waypoints, telemetría y posiciones 15 días) con un timer del host (03:47 h) y SQL versionado junto a la integración (PotatoMesh solo purga a 365 días, saturando el mapa Leaflet en el cliente).
+1. Limpieza periódica cada 6 h (posiciones, telemetría y trazas 2 días; chat 3 días; nodos, vecinos, waypoints y tablas auxiliares 7 días) con un timer del host (`00/6:47`) y SQL versionado junto a la integración (PotatoMesh solo purga a 365 días, y mantener 15d satura el DOM y la RAM en navegadores cliente).
 2. `POTATOMESH_SQLITE=/srv/potatomesh/datos/mesh.db` (bind mount en lugar de volumen con nombre, para que el host lo copie).
-3. Sin parches directos sobre el código fuente empaquetado de la imagen base; las adaptaciones visuales mínimas se inyectan por bind mount de plantilla (CUST-04).
-4. `/metrics` no se publica en Nginx (`location /metrics { return 404; }`).
+3. Sin parches directos sobre el código fuente empaquetado de la imagen base; las adaptaciones mínimas se inyectan por bind mount `:ro` (`CUST-04`, `CUST-05`, `CUST-06`).
+4. `/metrics` no se publica en Nginx (`location = /metrics { return 404; }`).
 5. Federación desactivada de forma obligatoria en `compose.yaml` (`environment: - FEDERATION=0`) y en `.env` para garantizar aislamiento total frente a anuncios y crawling de peers no controlados (DT-37, CUST-02).
-6. Plantilla `app.erb` personalizada montada en `/app/views/layouts/app.erb:ro` para mostrar el indicador de retención (`RETENTION_BADGE`) en el navbar de escritorio y móvil (CUST-04).
+6. Plantilla `app.erb` personalizada montada en `/app/views/layouts/app.erb:ro` para mostrar el indicador de retención (`RETENTION_BADGE`) en el navbar de escritorio y móvil (CUST-04), junto a `snm-custom.js` externo compatible con la CSP estricta de `1.0.0` (CUST-05) y `constants.js` con `NODE_TABLE_RENDER_CAP = 100` + corte en Nginx de `?before=` para series masivas (CUST-06).
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-12-29
+> Creado: 2026-10-07 · Última revisión: 2026-12-30
