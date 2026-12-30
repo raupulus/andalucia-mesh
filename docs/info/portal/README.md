@@ -212,4 +212,4 @@ Actualización: nueva etiqueta git → `deploy.sh portal`.
 6. Las decisiones de detalle de la API y el panel están en sus módulos (11–14).
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-12-29
+> Creado: 2026-10-07 · Última revisión: 2026-12-30

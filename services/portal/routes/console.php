@@ -22,7 +22,7 @@ Artisan::command('inspire', function () {
 */
 Schedule::job(new ComprobarServicios)
     ->everyMinute()
-    ->withoutOverlapping();
+    ->withoutOverlapping(3);
 
 /*
 |--------------------------------------------------------------------------
@@ -35,7 +35,7 @@ Schedule::job(new ComprobarServicios)
 */
 Schedule::command('portal:sitemap')
     ->dailyAt('04:00')
-    ->withoutOverlapping();
+    ->withoutOverlapping(15);
 
 /*
 |--------------------------------------------------------------------------
@@ -48,4 +48,4 @@ Schedule::command('portal:sitemap')
 */
 Schedule::command('mapa:cache')
     ->everyTwoMinutes()
-    ->withoutOverlapping();
+    ->withoutOverlapping(5);

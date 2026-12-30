@@ -142,6 +142,16 @@ class MapaData
         $gatewaysTotal = 0;
         $routersTotal = 0;
 
+        // Precalcular servicio e interruptores globales una sola vez fuera del bucle de nodos
+        $thresholdService = app(AlertThresholdService::class);
+        $hopsHighEnabled = AlertRuleRegistry::isEnabled('hops-high', $thresholdService);
+        $clientBaseFwEnabled = AlertRuleRegistry::isEnabled('client-base-fw', $thresholdService);
+        $configIntervalsEnabled = AlertRuleRegistry::isEnabled('config-intervals', $thresholdService);
+        $minMaj = (int) $thresholdService->getGlobal('client_base_fw_min_major', 2.0);
+        $minMin = (int) $thresholdService->getGlobal('client_base_fw_min_minor', 7.0);
+        $minPat = (int) $thresholdService->getGlobal('client_base_fw_min_patch', 17.0);
+        $minVerStr = "{$minMaj}.{$minMin}.{$minPat}";
+
         foreach ($nodosRaw as $n) {
             $id = (string) $n->id;
             $shortName = $n->short_name ?: $id;
@@ -178,13 +188,12 @@ class MapaData
 
             // Auditoría y detección de problemas de configuración
             $problemas = [];
-            $thresholdService = app(AlertThresholdService::class);
             $hopCrit = (int) $thresholdService->getForRole($role, 'hop_limit_critical', 7.0);
             $hopWarn = (int) $thresholdService->getForRole($role, 'hop_limit_warning', 6.0);
             $hopRec = (int) $thresholdService->getForRole($role, 'hop_limit_recommended', 3.0);
 
             // A) Hop limit alto o excesivo (solo si hops-high está activa)
-            if ($hopLimit !== null && AlertRuleRegistry::isEnabled('hops-high', $thresholdService)) {
+            if ($hopLimit !== null && $hopsHighEnabled) {
                 if ($hopLimit >= $hopCrit) {
                     $problemas[] = [
                         'clave' => 'hop_limit_alto',
@@ -207,12 +216,8 @@ class MapaData
             }
 
             // B) Rol CLIENT_BASE con firmware >= versión mínima configurada (solo si client-base-fw está activa)
-            $minMaj = (int) $thresholdService->getGlobal('client_base_fw_min_major', 2.0);
-            $minMin = (int) $thresholdService->getGlobal('client_base_fw_min_minor', 7.0);
-            $minPat = (int) $thresholdService->getGlobal('client_base_fw_min_patch', 17.0);
-            $minVerStr = "{$minMaj}.{$minMin}.{$minPat}";
             if (
-                AlertRuleRegistry::isEnabled('client-base-fw', $thresholdService)
+                $clientBaseFwEnabled
                 && $role === 'CLIENT_BASE'
                 && preg_match('/^v?(\d+)\.(\d+)(?:\.(\d+))?/', $firmware, $mFw)
             ) {
@@ -232,7 +237,7 @@ class MapaData
             }
 
             // C) Intervalos de emisión rápidos (solo si config-intervals está activa)
-            if (isset($intervalosPorNodo[$id]) && AlertRuleRegistry::isEnabled('config-intervals', $thresholdService)) {
+            if (isset($intervalosPorNodo[$id]) && $configIntervalsEnabled) {
                 $nodeinfoMin = $thresholdService->getForRole($role, 'nodeinfo_interval_min_s', 43200.0);
                 $nodeinfoRec = $thresholdService->getForRole($role, 'nodeinfo_interval_recommended_s', 259200.0);
                 $nodeinfoRecH = (int) round($nodeinfoRec / 3600);

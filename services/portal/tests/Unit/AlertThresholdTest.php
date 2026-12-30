@@ -110,12 +110,13 @@ class AlertThresholdTest extends TestCase
     {
         $this->seed(AlertThresholdSeeder::class);
 
-        // Primera llamada: puebla la caché
-        Cache::forget(AlertThresholdService::CACHE_KEY);
-        $this->assertFalse(Cache::has(AlertThresholdService::CACHE_KEY));
+        // Primera llamada: puebla la caché versionada por esquema
+        $cacheKey = AlertThresholdService::versionedCacheKey();
+        Cache::forget($cacheKey);
+        $this->assertFalse(Cache::has($cacheKey));
 
         $thresholds = $this->service->getAllThresholds();
-        $this->assertTrue(Cache::has(AlertThresholdService::CACHE_KEY));
+        $this->assertTrue(Cache::has($cacheKey));
         $this->assertSame(5.0, $thresholds['router']['hop_limit_warning']);
 
         // Modificar umbral y guardar
@@ -128,6 +129,56 @@ class AlertThresholdTest extends TestCase
         $fresh = $this->service->getAllThresholds();
         $this->assertSame(4.0, $fresh['router']['hop_limit_warning']);
         $this->assertSame(4.0, $this->service->getForRole('ROUTER', 'hop_limit_warning'));
+    }
+
+    /**
+     * Verifica que con CACHE_STORE=database la memoización en RAM del proceso evita
+     * lecturas SQL repetitivas en bucles y se invalida al instante al guardar cambios.
+     */
+    public function test_memoizacion_ram_en_cache_database_evita_consultas_repetidas(): void
+    {
+        $this->seed(AlertThresholdSeeder::class);
+
+        $driverAnterior = config('cache.default');
+        config(['cache.default' => 'database']);
+        Cache::setDefaultDriver('database');
+        AlertThresholdService::flushMemoryCache();
+
+        try {
+            // Poblar caché en BD y RAM en la primera lectura
+            $this->assertSame(5.0, $this->service->getForRole('ROUTER', 'hop_limit_warning'));
+
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+
+            // 50 lecturas consecutivas en bucle deben resolverse 100 % en RAM (0 consultas SQL)
+            for ($i = 0; $i < 50; $i++) {
+                $this->assertSame(5.0, $this->service->getForRole('ROUTER', 'hop_limit_warning'));
+                $this->assertSame(20.0, $this->service->getGlobal('chutil_low_pct'));
+                $this->assertIsString(AlertThresholdService::currentCacheSeed());
+            }
+
+            $consultasEnBucle = DB::getQueryLog();
+            DB::disableQueryLog();
+
+            // Como mucho 1 consulta inicial para currentCacheSeed; 0 para la matriz memoizada
+            $this->assertLessThanOrEqual(
+                1,
+                count($consultasEnBucle),
+                'Se ejecutaron consultas SQL repetitivas dentro del bucle con CACHE_STORE=database'
+            );
+
+            // Al guardar un cambio, la memoización RAM debe invalidarse al instante
+            $matrix = $this->service->getAllThresholds();
+            $matrix['router']['hop_limit_warning'] = 3.0;
+            $this->service->saveThresholds($matrix);
+
+            $this->assertSame(3.0, $this->service->getForRole('ROUTER', 'hop_limit_warning'));
+        } finally {
+            AlertThresholdService::flushMemoryCache();
+            config(['cache.default' => $driverAnterior]);
+            Cache::setDefaultDriver((string) $driverAnterior);
+        }
     }
 
     /**

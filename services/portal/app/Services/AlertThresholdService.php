@@ -24,6 +24,39 @@ class AlertThresholdService
 
     public const CACHE_SEED_KEY = 'alert_thresholds_cache_seed';
 
+    private const MEMORY_TTL_SECONDS = 5.0;
+
+    /** @var array<string, array<string, float>>|null */
+    private static ?array $memoryMatrix = null;
+
+    private static string $memoryMatrixKey = '';
+
+    private static float $memoryMatrixExpiresAt = 0.0;
+
+    private static ?string $memorySeed = null;
+
+    private static float $memorySeedExpiresAt = 0.0;
+
+    /**
+     * Limpia la memoización en RAM del proceso PHP actual.
+     */
+    public static function flushMemoryCache(): void
+    {
+        self::$memoryMatrix = null;
+        self::$memoryMatrixKey = '';
+        self::$memoryMatrixExpiresAt = 0.0;
+        self::$memorySeed = null;
+        self::$memorySeedExpiresAt = 0.0;
+    }
+
+    /**
+     * Indica si conviene memoizar en memoria del proceso (cuando el store externo no es 'array').
+     */
+    private static function shouldUseProcessMemory(): bool
+    {
+        return config('cache.default') !== 'array';
+    }
+
     /**
      * Devuelve la clave de caché versionada por hash de esquema para autoinvalidarse tras despliegues.
      */
@@ -38,11 +71,23 @@ class AlertThresholdService
      */
     public static function currentCacheSeed(): string
     {
-        try {
-            return (string) Cache::get(self::CACHE_SEED_KEY, '');
-        } catch (Throwable) {
-            return '';
+        $now = microtime(true);
+        if (self::shouldUseProcessMemory() && self::$memorySeed !== null && $now < self::$memorySeedExpiresAt) {
+            return self::$memorySeed;
         }
+
+        try {
+            $seed = (string) Cache::get(self::CACHE_SEED_KEY, '');
+        } catch (Throwable) {
+            $seed = '';
+        }
+
+        if (self::shouldUseProcessMemory()) {
+            self::$memorySeed = $seed;
+            self::$memorySeedExpiresAt = $now + self::MEMORY_TTL_SECONDS;
+        }
+
+        return $seed;
     }
 
     /**
@@ -50,6 +95,7 @@ class AlertThresholdService
      */
     public function invalidateDerivedCaches(): void
     {
+        self::flushMemoryCache();
         Cache::forget(self::CACHE_KEY);
         Cache::forget(self::versionedCacheKey());
         Cache::forever(self::CACHE_SEED_KEY, uniqid('th_', true));
@@ -86,7 +132,19 @@ class AlertThresholdService
      */
     public function getAllThresholds(): array
     {
-        return Cache::rememberForever(self::versionedCacheKey(), function (): array {
+        $cacheKey = self::versionedCacheKey();
+        $now = microtime(true);
+
+        if (
+            self::shouldUseProcessMemory()
+            && self::$memoryMatrix !== null
+            && self::$memoryMatrixKey === $cacheKey
+            && $now < self::$memoryMatrixExpiresAt
+        ) {
+            return self::$memoryMatrix;
+        }
+
+        $matrix = Cache::rememberForever($cacheKey, function (): array {
             $matrix = [];
             foreach (AlertThreshold::GROUPS as $group) {
                 $matrix[$group] = [];
@@ -140,6 +198,14 @@ class AlertThresholdService
 
             return $matrix;
         });
+
+        if (self::shouldUseProcessMemory()) {
+            self::$memoryMatrix = $matrix;
+            self::$memoryMatrixKey = $cacheKey;
+            self::$memoryMatrixExpiresAt = $now + self::MEMORY_TTL_SECONDS;
+        }
+
+        return $matrix;
     }
 
     /**
