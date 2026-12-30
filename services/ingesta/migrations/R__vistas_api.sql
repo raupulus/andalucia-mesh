@@ -21,7 +21,12 @@ SELECT
     n.position_precision_m,
     n.border_uncertain,
     n.hop_start_last,
-    n.is_gateway,
+    EXISTS (
+        SELECT 1
+        FROM gateway g
+        WHERE g.id = n.id
+          AND g.last_message_at >= (now() - INTERVAL '7 days')
+    ) AS is_gateway,
     n.first_seen,
     n.last_seen,
     (n.role IN ({{INFRA_ROLES}})) AS is_router,
@@ -55,7 +60,12 @@ SELECT
     n.border_uncertain,
     n.hop_start_last,
     n.hops_min_last,
-    n.is_gateway,
+    EXISTS (
+        SELECT 1
+        FROM gateway g
+        WHERE g.id = n.id
+          AND g.last_message_at >= (now() - INTERVAL '7 days')
+    ) AS is_gateway,
     (n.role IN ({{INFRA_ROLES}})) AS is_router,
     n.battery_level,
     n.voltage,
@@ -89,7 +99,12 @@ SELECT
         ELSE 'cliente'
     END AS grupo,
     n.role,
-    n.is_gateway,
+    EXISTS (
+        SELECT 1
+        FROM gateway g
+        WHERE g.id = n.id
+          AND g.last_message_at >= (now() - INTERVAL '7 days')
+    ) AS is_gateway,
     n.air_util_tx
 FROM node n
 WHERE n.province IS NOT NULL
@@ -118,7 +133,12 @@ SELECT
     n.last_seen,
     n.hw_model,
     (n.battery_level > 100) AS powered,
-    n.is_gateway,
+    EXISTS (
+        SELECT 1
+        FROM gateway g
+        WHERE g.id = n.id
+          AND g.last_message_at >= (now() - INTERVAL '7 days')
+    ) AS is_gateway,
     n.last_reboot_at
 FROM node n
 WHERE n.role IN ({{INFRA_ROLES}})

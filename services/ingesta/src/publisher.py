@@ -52,16 +52,19 @@ class DecodedPublisher:
             Diccionario estructurado listo para volcado JSON.
         """
         # 1. Obtener metadatos enriquecidos del emisor desde el registro
+        # is_gateway refleja solo actividad MQTT propia en los últimos 7 días
+        is_active_gw = self.registry.is_active_gateway(packet.from_id, packet.rx_first)
         node_rec = self.registry.nodes.get(packet.from_id)
         if node_rec is not None:
             from_node_meta = node_rec.to_from_node_dict()
+            from_node_meta["is_gateway"] = is_active_gw
         else:
             from_node_meta = {
                 "short": None,
                 "long": None,
                 "role": None,
                 "hw": None,
-                "is_gateway": False,
+                "is_gateway": is_active_gw,
                 "province": packet.province,
             }
 

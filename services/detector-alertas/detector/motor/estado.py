@@ -131,8 +131,7 @@ class EstadoNodo:
                 self.hw = pkt.from_node.hw
             if pkt.from_node.firmware:
                 self.firmware = pkt.from_node.firmware
-            if pkt.from_node.is_gateway:
-                self.is_gateway = True
+            self.is_gateway = bool(pkt.from_node.is_gateway)
             if pkt.from_node.province:
                 self.province = pkt.from_node.province
 
@@ -399,14 +398,18 @@ class EstadoMotor:
         )
         self.known_ids_90d[pkt.from_node_id] = current_time
 
-        # 2. Actividad MQTT propia si es un map_report de pasarela conocida o declarada
-        if pkt.portnum == "map_report" or (pkt.from_node and pkt.from_node.is_gateway):
+        # 2. Actividad MQTT propia únicamente en map_report (publicado directamente al broker)
+        # No se infiere latido MQTT desde pkt.from_node.is_gateway: un paquete LoRa de un nodo
+        # que fue gateway pero subido por otro gateway vecino no acredita actividad MQTT propia.
+        if pkt.portnum == "map_report":
             gw_propio = self.obtener_o_crear_gateway(pkt.from_node_id, current_time)
             gw_propio.registrar_latido_mqtt(current_time)
 
-        # 3. Gateways receptores
+        # 3. Gateways receptores (publicación real en nuestro broker MQTT)
         for rx in pkt.receptions:
             gw = self.obtener_o_crear_gateway(rx.gateway, current_time)
+            if rx.gateway in self.nodes:
+                self.nodes[rx.gateway].is_gateway = True
             gw_rx_at = current_time
             if rx.at:
                 try:
@@ -443,6 +446,11 @@ class EstadoMotor:
         a_borrar = [node_id for node_id, nodo in self.nodes.items() if nodo.last_seen < limite]
         for node_id in a_borrar:
             del self.nodes[node_id]
+
+        # Purgar pasarelas sin actividad MQTT durante más de 'dias' días
+        gw_a_borrar = [gw_id for gw_id, gw in self.gateways.items() if gw.last_seen_at < limite]
+        for gw_id in gw_a_borrar:
+            del self.gateways[gw_id]
 
         # Purgar IDs conocidos > 90 días
         limite_90d = ahora - timedelta(days=90)

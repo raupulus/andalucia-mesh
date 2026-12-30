@@ -19,7 +19,7 @@ Leyenda: **MVP** = esta entrega, activa; **Ampl.** = ampliación, se implementa 
 | `sunset-battery` | MVP | Router solar que llega a las 20:00 h peninsulares con carga insuficiente (excluye nodos fuera de Andalucía `FUERA`) | Dinámico vía `GestorUmbrales`: `medio` < 60 %, `alto` < 40 % (desactivable con umbral 0) | — | > 70 % o luz solar | `dm.battery_level`, `fn.role`, `fn.province` (tick 20:00) |
 | `chutil-high` | MVP | Canal saturado calculando saturación provincial (60 % peso routers, 40 % peso clientes) | Red: `bajo` > 20 %, `medio` > 30 %, `alto` > 40 % | — | ≤ 20 % | `dm.channel_utilization`, `fn.role`, `fn.province` |
 | `infra-silent` | MVP | Router que deja de oírse (ignora nodos > 7 días / `seguimiento_dias`) | Dinámico vía `GestorUmbrales`: `medio` > max(6 h, 3 × típico) · `alto` > 24 h (desactivable con 0) | Intervalo típico del nodo | Se vuelve a oír | `from`, `fn.role`, `rx_first` (tick) |
-| `gateway-offline` | MVP | Gateway que deja de publicar (ignora pasarelas > 7 días / `seguimiento_dias`) | Infra: `medio` > max(15 min, 3 × intervalo típico) · `alto` > 120 min | Intervalo típico del gateway | Vuelve a publicar | `rx[].gateway`, `rx[].at`, `fn.is_gateway` (tick) |
+| `gateway-offline` | MVP | Gateway que deja de publicar en nuestro broker MQTT (ignora y cierra alertas tras > 7 días / `seguimiento_dias`; un paquete LoRa suyo oído por otro gateway no cuenta como latido MQTT) | Infra: `medio` > max(15 min, 3 × intervalo típico) · `alto` > 120 min | Intervalo típico del gateway | Vuelve a publicar en MQTT o supera `seguimiento_dias` | `rx[].gateway`, `rx[].at`, `map_report` (tick) |
 | `gateway-no-traffic` | Ampl. | Pasarela con transceptor LoRa sordo/bloqueado (> 1 h sin recepciones LoRa pese a seguir viva en MQTT; no duplica si ya está en `gateway-offline`) | Infra: `bajo` > 60 min sin paquetes | — | Vuelve a recibir paquetes LoRa | `rx[].gateway`, `rx[].at`, `map_report`, `fn.is_gateway` (tick) |
 | `battery-drain` | Ampl. | Router solar que no recarga | Infra: `medio` | Proyección lineal del voltaje de 72 h hasta 3,3 V en < 3 días | Pendiente de 24 h ≥ 0 | `dm.voltage` |
 | `airtime-high` | Ampl. | Tiempo de aire propio por encima de límites operativos | Red: `bajo` > 4 % · `medio` > 6 % · `alto` > 8 % | — | ≤ 3 % durante 30 min | `dm.air_util_tx`, `ls.air_util_tx` |
@@ -284,4 +284,4 @@ silencios: []
 5. Dado un nodo con `hop_start` 7 / Cuando emite dos paquetes con `hop_start` 3 / Entonces `hops-high` se resuelve; con `hop_start` 5 nunca se abre.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-12-29
+> Creado: 2026-10-07 · Última revisión: 2026-12-30

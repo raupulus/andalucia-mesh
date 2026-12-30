@@ -29,7 +29,7 @@ Definir con precisión las vistas `api_*` de la base `ingest`: la **única** sup
 | `position_precision_m` | real | Radio de error |
 | `border_uncertain` | boolean | |
 | `hop_start_last` | smallint | |
-| `is_gateway` | boolean | |
+| `is_gateway` | boolean | `true` solo si el nodo publicó directamente en el broker MQTT propio en los últimos 7 días (`gateway.last_message_at ≥ now() − 7 días`); excluye peers externos (`sync-peers`) e históricos antiguos |
 | `first_seen`, `last_seen` | timestamptz | |
 | **+** `is_router` | boolean | `role` en `INFRA_ROLES` |
 | **+** `hops_min_last` | smallint | |
@@ -58,7 +58,7 @@ Filtro en la vista: `latitude IS NOT NULL AND longitude IS NOT NULL AND latitude
 | `border_uncertain` | boolean | Indicador de posición cercana al límite provincial |
 | `hop_start_last` | smallint | Saltos configurados en el último paquete emitido |
 | `hops_min_last` | smallint | Saltos mínimos observados al llegar a un gateway |
-| `is_gateway` | boolean | Si ha actuado como gateway MQTT |
+| `is_gateway` | boolean | Si ha publicado directamente como gateway en el broker MQTT propio en los últimos 7 días |
 | `is_router` | boolean | `role` en `{{INFRA_ROLES}}` |
 | `battery_level` | smallint | Último nivel de batería registrado |
 | `voltage` | real | Último voltaje de batería en voltios |
@@ -235,5 +235,5 @@ Las vistas de esta página. Quitar o renombrar una columna exige cambiar antes `
 - **Dado** el rol lector, **cuando** consulta `api_node_intervals` de un nodo, **entonces** obtiene una fila por tipo (y por variante en telemetría).
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-12-29
+> Creado: 2026-10-07 · Última revisión: 2026-12-30
 

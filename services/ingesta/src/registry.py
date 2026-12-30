@@ -154,12 +154,21 @@ class GatewayRecord:
 class NodeRegistry:
     """Registro global en memoria de nodos y gateways."""
 
+    GATEWAY_ACTIVE_WINDOW_DAYS: int = 7
+
     def __init__(self) -> None:
         """Inicializa el registro vacío."""
         self.nodes: dict[str, NodeRecord] = {}
         self.gateways: dict[str, GatewayRecord] = {}
         self.dirty_nodes: set[str] = set()
         self.dirty_gateways: set[str] = set()
+
+    def is_active_gateway(self, node_id: str, now: datetime) -> bool:
+        """Indica si el nodo ha publicado directamente en nuestro broker MQTT en los últimos 7 días."""
+        gw = self.gateways.get(node_id)
+        if gw is None:
+            return False
+        return (now - gw.last_message_at).total_seconds() <= self.GATEWAY_ACTIVE_WINDOW_DAYS * 86400.0
 
     def get_or_create_node(self, node_id: str, now: datetime) -> NodeRecord:
         """Obtiene un nodo existente o lo registra si es la primera vez que se observa."""

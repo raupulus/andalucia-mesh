@@ -113,11 +113,19 @@ class ReglaGatewayOffline:
         return alertas
 
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
-        """La alerta se resuelve cuando el gateway publica de nuevo o si se relaja el umbral por encima del silencio."""
+        """La alerta se resuelve al reconectar, al superar seguimiento_dias o si se relaja el umbral."""
         gw = ctx.estado.gateways.get(abierta.nodo)
         if gw is None:
             return False
         if gw.last_seen_at > abierta.abierta_en:
+            return False
+
+        # Pasarelas sin actividad MQTT durante más de seguimiento_dias dejan de vigilarse
+        dias_seguimiento = getattr(ctx.general, "seguimiento_dias", 7)
+        if not isinstance(dias_seguimiento, (int, float)):
+            dias_seguimiento = 7
+        limite_seguimiento = ctx.ahora - timedelta(days=float(dias_seguimiento))
+        if gw.last_seen_at < limite_seguimiento:
             return False
 
         cfg = self._cfg(ctx)

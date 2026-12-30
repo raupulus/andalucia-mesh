@@ -1,6 +1,6 @@
 """Pruebas unitarias para el publicador de flujo decoded y el servidor de salud."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import pytest
 
 from src.dedup import UnifiedPacket, ReceptionItem
@@ -102,6 +102,71 @@ def test_format_decoded_message() -> None:
         "at": "2026-10-01T15:00:00.120000Z",
     }
     assert msg["payload"]["device_metrics"]["battery_level"] == 37
+
+
+def test_is_gateway_activo_solo_ultimos_7_dias() -> None:
+    """Verifica que from_node.is_gateway solo sea True si el gateway publicó en los últimos 7 días."""
+    registry = NodeRegistry()
+    now = datetime(2026, 12, 30, 9, 0, 0, tzinfo=timezone.utc)
+
+    # Gateway activo hace 2 días -> is_gateway True
+    registry.record_gateway_seen("!11111111", now - timedelta(days=2))
+    assert registry.is_active_gateway("!11111111", now) is True
+
+    # Gateway inactivo hace 12 días -> is_gateway False en flujo decoded
+    registry.record_gateway_seen("!22222222", now - timedelta(days=12))
+    assert registry.is_active_gateway("!22222222", now) is False
+
+    publisher = DecodedPublisher(mqtt_client=None, registry=registry, topic_prefix="snm")
+    pkt_viejo = UnifiedPacket(
+        rx_first=now,
+        from_id="!22222222",
+        to_id="^all",
+        packet_id=99999,
+        channel="SFNarrow",
+        portnum="telemetry",
+        portnum_num=67,
+        variant="device_metrics",
+        decrypt_status="descifrado",
+        hop_start=3,
+        hops_min=1,
+        want_ack=False,
+        via_mqtt=False,
+        ok_to_mqtt=True,
+        size_bytes=50,
+        airtime_ms=100.0,
+        first_gateway="!11111111",
+        province="ES-CA",
+        payload={},
+        receptions=[],
+    )
+    msg_viejo = publisher.format_decoded_message(pkt_viejo)
+    assert msg_viejo["from_node"]["is_gateway"] is False
+
+    pkt_activo = UnifiedPacket(
+        rx_first=now,
+        from_id="!11111111",
+        to_id="^all",
+        packet_id=100000,
+        channel="SFNarrow",
+        portnum="telemetry",
+        portnum_num=67,
+        variant="device_metrics",
+        decrypt_status="descifrado",
+        hop_start=3,
+        hops_min=0,
+        want_ack=False,
+        via_mqtt=False,
+        ok_to_mqtt=True,
+        size_bytes=50,
+        airtime_ms=100.0,
+        first_gateway="!11111111",
+        province="ES-CA",
+        payload={},
+        receptions=[],
+    )
+    msg_activo = publisher.format_decoded_message(pkt_activo)
+    assert msg_activo["from_node"]["is_gateway"] is True
 
 
 def test_health_reporter_states() -> None:

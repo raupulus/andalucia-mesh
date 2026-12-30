@@ -101,12 +101,20 @@ class ReglaGatewayNoTraffic:
         return alertas
 
     def sigue_activa(self, ctx: Contexto, abierta: AlertaAbierta) -> bool:
-        """La alerta se resuelve si la pasarela recibe tráfico LoRa o si el silencio es menor al nuevo umbral."""
+        """La alerta se resuelve al recibir tráfico LoRa, superar seguimiento_dias o relajar el umbral."""
         gw = ctx.estado.gateways.get(abierta.nodo)
         if gw is None or gw.last_lora_rx_at is None:
             return False
         if gw.last_lora_rx_at > abierta.abierta_en:
             return False
+
+        dias_seguimiento = getattr(ctx.general, "seguimiento_dias", 7)
+        if not isinstance(dias_seguimiento, (int, float)):
+            dias_seguimiento = 7
+        limite_seguimiento = ctx.ahora - timedelta(days=float(dias_seguimiento))
+        if gw.last_lora_rx_at < limite_seguimiento:
+            return False
+
         cfg = self._cfg(ctx)
         if cfg.ventana_s <= 0:
             return False

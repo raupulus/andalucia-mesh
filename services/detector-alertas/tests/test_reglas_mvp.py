@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from detector.modelos import FromNodeInfo, PaqueteDecodificado
+from detector.modelos import FromNodeInfo, PaqueteDecodificado, RecepcionGateway
 from detector.motor.bases import LineasBase
 from detector.motor.estado import EstadoMotor
 from detector.motor.protocolos import AlertaAbierta, ConfigGeneral, Contexto, Tick
@@ -254,6 +254,104 @@ def test_regla_gateway_offline() -> None:
     # Gateway reporta recepción posterior
     gw.last_seen_at = t0 + timedelta(minutes=2)
     assert regla.sigue_activa(ctx, abierta) is False
+
+
+def test_gateway_offline_no_se_resetea_por_paquete_lora_oido_por_vecino() -> None:
+    """Un paquete LoRa de un gateway caído subido por otro gateway NO resetea su last_seen_at MQTT."""
+    regla = ReglaGatewayOffline()
+    t_inicio = datetime(2026, 10, 1, 0, 0, 0, tzinfo=UTC)
+    estado = EstadoMotor(started_at=t_inicio)
+    bases = LineasBase()
+
+    t_ultimo_mqtt = datetime(2026, 10, 1, 10, 0, 0, tzinfo=UTC)
+    gw = estado.obtener_o_crear_gateway("!gw01", t_ultimo_mqtt)
+    gw.last_seen_at = t_ultimo_mqtt
+
+    # A las 12:00 (2 h después), !gw01 emite por LoRa y lo sube !gw_vecino al broker
+    t_lora = datetime(2026, 10, 1, 12, 0, 0, tzinfo=UTC)
+    pkt_lora = PaqueteDecodificado(
+        packet_id=501,
+        from_node_id="!gw01",
+        from_node=FromNodeInfo(short="RAU0", role="CLIENT", is_gateway=True, province="ES-CA"),
+        portnum="telemetry",
+        rx_first=t_lora,
+        receptions=[RecepcionGateway(gateway="!gw_vecino", snr=12.0, rssi=-45, hops=0, at=t_lora)],
+    )
+    estado.registrar_paquete(pkt_lora, ahora=t_lora)
+
+    # El último latido MQTT de !gw01 sigue siendo las 10:00 (no las 12:00)
+    assert estado.gateways["!gw01"].last_seen_at == t_ultimo_mqtt
+    assert estado.gateways["!gw_vecino"].last_seen_at == t_lora
+
+    # La alerta abierta sigue activa y no se ha cerrado por error
+    abierta = AlertaAbierta(
+        id="01JAC0Q4M1K2J3H4G5F6E7D8C0",
+        regla="gateway-offline",
+        nodo="!gw01",
+        riesgo="alto",
+        tipo="infraestructura",
+        mensaje="",
+        abierta_en=t_ultimo_mqtt + timedelta(minutes=20),
+    )
+    ctx_lora = Contexto(
+        ahora=t_lora,
+        evento=Tick(ahora=t_lora),
+        nodo=None,
+        estado=estado,
+        bases=bases,
+        config=ConfigGatewayOffline(),
+        general=ConfigGeneral(),
+        es_infraestructura=lambda _: True,
+    )
+    assert regla.sigue_activa(ctx_lora, abierta) is True
+
+    # Solo cuando !gw01 publica realmente en MQTT (rx.gateway == !gw01) se resuelve
+    t_reconecta = t_lora + timedelta(minutes=5)
+    pkt_mqtt_propio = PaqueteDecodificado(
+        packet_id=502,
+        from_node_id="!otro",
+        portnum="telemetry",
+        rx_first=t_reconecta,
+        receptions=[RecepcionGateway(gateway="!gw01", snr=8.0, rssi=-70, hops=0, at=t_reconecta)],
+    )
+    estado.registrar_paquete(pkt_mqtt_propio, ahora=t_reconecta)
+    assert estado.gateways["!gw01"].last_seen_at == t_reconecta
+    assert regla.sigue_activa(ctx_lora, abierta) is False
+
+
+def test_gateway_offline_caduca_tras_seguimiento_dias() -> None:
+    """Una alerta gateway-offline abierta se cierra automáticamente al superar seguimiento_dias (7 días)."""
+    regla = ReglaGatewayOffline()
+    t_ultimo_mqtt = datetime(2026, 10, 1, 10, 0, 0, tzinfo=UTC)
+    estado = EstadoMotor(started_at=t_ultimo_mqtt - timedelta(hours=1))
+    bases = LineasBase()
+    gw = estado.obtener_o_crear_gateway("!gw_viejo", t_ultimo_mqtt)
+    gw.last_seen_at = t_ultimo_mqtt
+
+    abierta = AlertaAbierta(
+        id="01JAC0Q4M1K2J3H4G5F6E7D8C1",
+        regla="gateway-offline",
+        nodo="!gw_viejo",
+        riesgo="alto",
+        tipo="infraestructura",
+        mensaje="",
+        abierta_en=t_ultimo_mqtt + timedelta(minutes=20),
+    )
+
+    # A los 8 días sin actividad MQTT debe dejar de vigilarse y cerrarse
+    t_dia_8 = t_ultimo_mqtt + timedelta(days=8)
+    ctx_8d = Contexto(
+        ahora=t_dia_8,
+        evento=Tick(ahora=t_dia_8),
+        nodo=None,
+        estado=estado,
+        bases=bases,
+        config=ConfigGatewayOffline(),
+        general=ConfigGeneral(seguimiento_dias=7),
+        es_infraestructura=lambda _: True,
+    )
+    assert regla.comprobar(ctx_8d) == []
+    assert regla.sigue_activa(ctx_8d, abierta) is False
 
 
 def test_regla_flood() -> None:
