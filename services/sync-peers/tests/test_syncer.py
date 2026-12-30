@@ -164,3 +164,82 @@ async def test_sync_nodes_dynamic_limit() -> None:
         assert syncer._fetch_json.call_count == 2
         url_called_2 = syncer._fetch_json.call_args[0][1]
         assert "limit=30" in url_called_2
+
+
+def test_normalize_trace_payload_hex_and_hops_fallback() -> None:
+    """Verifica que src/dest en formato !hex o ausentes se normalizan a enteros u32."""
+    from src.syncer import coerce_node_num, normalize_trace_payload
+
+    assert coerce_node_num("!d86cbf84") == 0xD86CBF84
+    assert coerce_node_num(3631005572) == 3631005572
+    assert coerce_node_num("3631005572") == 3631005572
+    assert coerce_node_num("invalido") is None
+
+    # Caso 1: src/dest y hops en formato !hex
+    tr_hex = {
+        "id": 2154457785,
+        "src": "!d86cbf84",
+        "dest": "!5f3a3a29",
+        "rx_time": 1798650000,
+        "hops": ["!d86cbf84", "!1531b526", "!5f3a3a29"],
+    }
+    norm = normalize_trace_payload(tr_hex)
+    assert norm["src"] == 0xD86CBF84
+    assert norm["dest"] == 0x5F3A3A29
+    assert norm["hops"] == [0xD86CBF84, 0x1531B526, 0x5F3A3A29]
+
+    # Caso 2: src/dest nulos pero deducibles desde hops
+    tr_missing = {
+        "id": 2154457786,
+        "src": None,
+        "dest": None,
+        "rx_time": 1798650001,
+        "hops": [0xD86CBF84, 0x5F3A3A29],
+    }
+    norm2 = normalize_trace_payload(tr_missing)
+    assert norm2["src"] == 0xD86CBF84
+    assert norm2["dest"] == 0x5F3A3A29
+
+
+@pytest.mark.asyncio
+async def test_sync_traces_dedup_inclusive_cursor() -> None:
+    """Verifica que _sync_traces normaliza y no reenvía trazas ya vistas en ?since= inclusivo."""
+    from datetime import datetime, timezone
+    from unittest.mock import AsyncMock, MagicMock
+    from src.syncer import PeerSyncer
+    from src.peers import PeerConfig
+
+    cfg = Config()
+    syncer = PeerSyncer(cfg, MagicMock(), MagicMock(), MagicMock())
+
+    sample_trace = [
+        {
+            "id": 2154457785,
+            "src": "!d86cbf84",
+            "dest": "!5f3a3a29",
+            "rx_time": 1798650000,
+            "hops": ["!d86cbf84", "!5f3a3a29"],
+        }
+    ]
+    syncer._fetch_json = AsyncMock(return_value=sample_trace)
+    syncer._post_local_potatomesh = AsyncMock()
+    syncer.mqtt_publisher = MagicMock()
+    syncer.mqtt_publisher.publish_event = AsyncMock()
+
+    peer = PeerConfig("almeria", "Almería", "https://almeria.example.org", activo=True)
+    cursor = {"last_trace_time": datetime.fromtimestamp(1798650000, tz=timezone.utc)}
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr("src.syncer.update_cursor_traces", AsyncMock())
+
+        # Ciclo 1: despacha la traza normalizada con src/dest enteros
+        await syncer._sync_traces(peer, MagicMock(), {}, cursor)
+        assert syncer._post_local_potatomesh.call_count == 1
+        sent = syncer._post_local_potatomesh.call_args[0][2]
+        assert sent[0]["src"] == 0xD86CBF84
+        assert sent[0]["dest"] == 0x5F3A3A29
+
+        # Ciclo 2: el peer vuelve a devolver el mismo elemento frontera -> no reenvía
+        await syncer._sync_traces(peer, MagicMock(), {}, cursor)
+        assert syncer._post_local_potatomesh.call_count == 1
+        assert syncer.mqtt_publisher.publish_event.call_count == 1

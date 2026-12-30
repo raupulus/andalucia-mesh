@@ -23,7 +23,7 @@ No es la federación nativa de PotatoMesh (desactivada): nunca se escribe ni se 
 
 ### Ciclos (por peer, en tareas independientes)
 
-- **Mensajes y trazas:** cada 60 s, `GET /api/messages?since=<cursor>&limit=100` y `GET /api/traces?since=<cursor>&limit=100`. Si una respuesta trae 100 elementos se pide la siguiente página en el mismo ciclo hasta vaciar (tope 20 páginas por ciclo).
+- **Mensajes y trazas:** cada 60 s, `GET /api/messages?since=<cursor>&limit=100` y `GET /api/traces?since=<cursor>&limit=100`. Si una respuesta trae 100 elementos se pide la siguiente página en el mismo ciclo hasta vaciar (tope 20 páginas por ciclo). Se normalizan `src`, `dest` y `hops` de cada traza a enteros u32 (compatibilidad con `insert_trace` de PotatoMesh `1.0.0`, SPEC KC4) y se mantiene una ventana LRU acotada en memoria (1.000 IDs por peer) para evitar reenvíos redundantes en el elemento frontera de consultas `?since=` inclusivas.
 - **Nodos:** cada `intervalo_nodos_s` (por defecto 60 s), `GET /api/nodes?limit=<lote>`. En el arranque en frío (primer sync sin cursor previo) se solicitan 1.000 nodos para capturar todo el catálogo histórico; en las sincronizaciones continuas de mantenimiento se solicitan 30 nodos más recientes, cubriendo la actividad viva con un impacto de red y CPU insignificante.
 - Filtro: solo canales de `ALLOWED_CHANNELS`; `PRIMARY_CHANNEL` → índice 0 y el resto con el mismo índice estable que el adaptador (posición en la lista). Mensajes directos nunca.
 - **Envío doble:**
@@ -103,5 +103,5 @@ Migraciones versionadas al arrancar. Sin datos personales. Copia: la del Postgre
 6. **Dado** un peer que responde 12 MiB, **cuando** se lee, **entonces** se corta, cuenta como fallo y no afecta a los demás.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-09
+> Creado: 2026-10-07 · Última revisión: 2026-12-30
 

@@ -62,7 +62,10 @@ class PeerConfig:
             else data.get("nodes_interval_seconds", 60)
         )
         try:
-            intervalo_nodos = int(raw_interval)  # type: ignore[arg-type]
+            if isinstance(raw_interval, (int, float, str)) and not isinstance(raw_interval, bool):
+                intervalo_nodos = int(raw_interval)
+            else:
+                intervalo_nodos = 60
             if intervalo_nodos < 10:
                 intervalo_nodos = 10
         except (ValueError, TypeError):

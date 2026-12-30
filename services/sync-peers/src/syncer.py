@@ -8,6 +8,7 @@ cursores atómicos y esperas progresivas.
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 import json
 import logging
 from datetime import datetime, timezone
@@ -31,6 +32,92 @@ from .peers import PeerConfig, PeerManager
 logger = logging.getLogger("sync-peers.syncer")
 
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024  # 8 MiB
+MAX_RECENT_IDS = 1000
+
+
+def coerce_node_num(value: Any) -> int | None:
+    """Convierte un identificador de nodo (`!hex`, entero o cadena decimal) a entero u32.
+
+    PotatoMesh >= 1.0.0 requiere `src` y `dest` numéricos enteros en `POST /api/traces`
+    (`coerce_integer` devuelve `nil` si recibe cadenas hexadecimales `"!d86cbf84"`).
+
+    Args:
+        value: Valor crudo recibido del peer (`int`, `"!xxxxxxxx"` o `"12345"`).
+
+    Returns:
+        Número de nodo entero en `[0, 0xFFFFFFFF]` o `None` si no es convertible.
+    """
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value if 0 <= value <= 0xFFFFFFFF else None
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if cleaned.startswith("!"):
+            hex_part = cleaned[1:]
+            if 1 <= len(hex_part) <= 8:
+                try:
+                    num = int(hex_part, 16)
+                    return num if 0 <= num <= 0xFFFFFFFF else None
+                except ValueError:
+                    return None
+            return None
+        if cleaned.isdigit():
+            num = int(cleaned, 10)
+            return num if 0 <= num <= 0xFFFFFFFF else None
+    return None
+
+
+def normalize_trace_payload(trace: dict[str, Any]) -> dict[str, Any]:
+    """Normaliza `src`, `dest` y `hops` de una traza al contrato numérico de PotatoMesh 1.0.0.
+
+    Evita que `POST /api/traces` descarte trazas con `src=nil` (SPEC KC4) cuando un
+    peer devuelve identificadores en formato hexadecimal `"!xxxxxxxx"` o sin `src`/`dest`
+    explícitos pero con `hops` poblado.
+
+    Args:
+        trace: Diccionario crudo de una traza procedente de un peer.
+
+    Returns:
+        Copia normalizada de la traza lista para `POST /api/traces`.
+    """
+    normalized = dict(trace)
+
+    raw_hops = normalized.get("hops")
+    if raw_hops is None:
+        raw_hops = normalized.get("path")
+    hops_nums: list[int] = []
+    if isinstance(raw_hops, list):
+        for hop in raw_hops:
+            if isinstance(hop, dict):
+                hop_candidate = hop.get("node_id") or hop.get("id") or hop.get("num")
+            else:
+                hop_candidate = hop
+            hop_num = coerce_node_num(hop_candidate)
+            if hop_num is not None:
+                hops_nums.append(hop_num)
+        if hops_nums:
+            normalized["hops"] = hops_nums
+
+    src_num = coerce_node_num(
+        normalized.get("src") or normalized.get("source") or normalized.get("from")
+    )
+    if src_num is None and hops_nums:
+        src_num = hops_nums[0]
+    if src_num is not None:
+        normalized["src"] = src_num
+
+    dest_num = coerce_node_num(
+        normalized.get("dest") or normalized.get("destination") or normalized.get("to")
+    )
+    if dest_num is None and len(hops_nums) >= 2:
+        dest_num = hops_nums[-1]
+    if dest_num is not None:
+        normalized["dest"] = dest_num
+
+    return normalized
 
 
 class PeerSyncer:
@@ -60,6 +147,29 @@ class PeerSyncer:
         self._peer_tasks: dict[str, asyncio.Task[None]] = {}
         self.potatomesh_status: str = "ok"
         self._potatomesh_last_fail: float = 0.0
+        # Memoria acotada de IDs ya despachados por peer para evitar reenvíos
+        # redundantes en consultas `?since=` inclusivas de cada ciclo de 60 s.
+        self._seen_message_ids: dict[str, deque[Any]] = {}
+        self._seen_trace_ids: dict[str, deque[Any]] = {}
+
+    def _is_already_seen(
+        self, store: dict[str, deque[Any]], peer_id: str, item_id: Any
+    ) -> bool:
+        """Comprueba si un ID ya fue despachado recientemente para este peer."""
+        if item_id is None:
+            return False
+        recent = store.get(peer_id)
+        return recent is not None and item_id in recent
+
+    def _mark_seen(
+        self, store: dict[str, deque[Any]], peer_id: str, item_id: Any
+    ) -> None:
+        """Registra un ID como despachado en la ventana LRU acotada del peer."""
+        if item_id is None:
+            return
+        recent = store.setdefault(peer_id, deque(maxlen=MAX_RECENT_IDS))
+        if item_id not in recent:
+            recent.append(item_id)
 
     async def run(self) -> None:
         """Bucle supervisor que recarga peers.json y orquesta las tareas por peer."""
@@ -216,12 +326,18 @@ class PeerSyncer:
                 if isinstance(rx, int) and (max_rx is None or rx > max_rx):
                     max_rx = rx
 
+                msg_id = msg.get("id")
+                if self._is_already_seen(self._seen_message_ids, peer.id, msg_id):
+                    continue
+
                 valid_msgs.append(msg)
 
             if valid_msgs:
                 # Doble despacho
                 await self._post_local_potatomesh(session, "messages", valid_msgs)
                 await self.mqtt_publisher.publish_event(peer.id, "messages", valid_msgs)
+                for msg in valid_msgs:
+                    self._mark_seen(self._seen_message_ids, peer.id, msg.get("id"))
 
             if max_rx is not None:
                 current_cursor = max_rx
@@ -256,14 +372,26 @@ class PeerSyncer:
                 break
 
             max_rx = current_cursor
+            valid_traces: list[dict[str, Any]] = []
             for tr in data:
-                if isinstance(tr, dict):
-                    rx = tr.get("rx_time")
-                    if isinstance(rx, int) and (max_rx is None or rx > max_rx):
-                        max_rx = rx
+                if not isinstance(tr, dict):
+                    continue
+                rx = tr.get("rx_time")
+                if isinstance(rx, int) and (max_rx is None or rx > max_rx):
+                    max_rx = rx
 
-            await self._post_local_potatomesh(session, "traces", data)
-            await self.mqtt_publisher.publish_event(peer.id, "traces", data)
+                tr_id = tr.get("id") or tr.get("packet_id") or tr.get("trace_id") or tr.get("request_id")
+                if self._is_already_seen(self._seen_trace_ids, peer.id, tr_id):
+                    continue
+
+                valid_traces.append(normalize_trace_payload(tr))
+
+            if valid_traces:
+                await self._post_local_potatomesh(session, "traces", valid_traces)
+                await self.mqtt_publisher.publish_event(peer.id, "traces", valid_traces)
+                for tr in valid_traces:
+                    tr_id = tr.get("id") or tr.get("packet_id") or tr.get("trace_id") or tr.get("request_id")
+                    self._mark_seen(self._seen_trace_ids, peer.id, tr_id)
 
             if max_rx is not None:
                 current_cursor = max_rx
