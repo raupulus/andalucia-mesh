@@ -194,7 +194,7 @@ def decode_data_payload(
                 dm = telem.device_metrics
                 telem_dict = {
                     "battery_level": dm.battery_level if dm.battery_level else None,
-                    "voltage": round(dm.voltage, 2) if dm.voltage else None,
+                    "voltage": round(dm.voltage, 2) if (dm.voltage and dm.voltage > 0.0) else None,
                     "channel_utilization": round(dm.channel_utilization, 1) if dm.channel_utilization else None,
                     "air_util_tx": round(dm.air_util_tx, 1) if dm.air_util_tx else None,
                     "uptime_seconds": dm.uptime_seconds if dm.uptime_seconds else None,

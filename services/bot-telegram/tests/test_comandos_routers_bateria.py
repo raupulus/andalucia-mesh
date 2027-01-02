@@ -84,15 +84,15 @@ async def test_battery_agrupado_por_provincia_y_formato_bonito() -> None:
     assert "📍 Cádiz (3)" in resultado
     assert "📍 Sevilla (2)" in resultado
 
-    # Cádiz: CAD1 (18%) debe aparecer antes que CAD2 (85%) y CAD3 (Alimentado)
-    idx_cad1 = resultado.index("• 🔴 CAD1 · 18 % (3,5 V)")
-    idx_cad2 = resultado.index("• 🟢 CAD2 · 85 % (4,1 V)")
-    idx_cad3 = resultado.index("• 🔌 CAD3 · Alimentado")
+    # Cádiz: CAD1 (18%) debe aparecer antes que CAD2 (85%) y CAD3 (Alimentado) con formato CORTO (!id) y 2 decimales V
+    idx_cad1 = resultado.index("• 🔴 CAD1 (!cad0001) · 18 % (3,52 V)")
+    idx_cad2 = resultado.index("• 🟢 CAD2 (!cad0002) · 85 % (4,10 V)")
+    idx_cad3 = resultado.index("• 🔌 CAD3 (!cad0003) · Alimentado")
     assert idx_cad1 < idx_cad2 < idx_cad3
 
     # Sevilla
-    assert "• 🟠 SEV1 · 48 % (3,8 V)" in resultado
-    assert "• ⚪ SEV2 · Sin telemetría" in resultado
+    assert "• 🟠 SEV1 (!sev0001) · 48 % (3,79 V)" in resultado
+    assert "• ⚪ SEV2 (!sev0002) · Sin telemetría" in resultado
 
 
 @pytest.mark.asyncio
@@ -168,7 +168,7 @@ async def test_battery_filtro_provincia_concreta() -> None:
 
     assert "🔋 Batería de routers · Cádiz (1 activos)" in resultado
     assert "📍 Cádiz (1)" in resultado
-    assert "• 🔴 CAD1 · 15 % (3,5 V)" in resultado
+    assert "• 🔴 CAD1 (!cad0001) · 15 % (3,50 V)" in resultado
 
 
 @pytest.mark.asyncio
@@ -217,12 +217,12 @@ async def test_routers_estetico_agrupado_por_provincia() -> None:
     assert "📍 Cádiz (2)" in resultado
     assert "📍 Sevilla (1)" in resultado
 
-    # Nodos de Cádiz
-    assert "• CAD1 · 🟠 48 % · 📡 ch 22,5 % · ⬆️ tx 3,1 %" in resultado
-    assert "• CAD3 · 🔌 Red · 📡 ch 8,0 % · ⬆️ tx 1,2 %" in resultado
+    # Nodos de Cádiz con formato CORTO (!id)
+    assert "• CAD1 (!cad0001) · 🟠 48 % · 📡 ch 22,5 % · ⬆️ tx 3,1 %" in resultado
+    assert "• CAD3 (!cad0003) · 🔌 Red · 📡 ch 8,0 % · ⬆️ tx 1,2 %" in resultado
 
     # Nodo de Sevilla con telemetría ausente
-    assert "• SEV1 · 🔋 75 % · 📡 ch — · ⬆️ tx —" in resultado
+    assert "• SEV1 (!sev0001) · 🔋 75 % · 📡 ch — · ⬆️ tx —" in resultado
 
 
 @pytest.mark.asyncio
@@ -325,7 +325,49 @@ async def test_routers_formato_plano_api_y_umbrales_dinamicos() -> None:
     res_rtr = await comandos.ejecutar_routers()
 
     assert "🔴 1 crítico · 🟠 1 bajo" in res_bat
-    assert "• 🔴 CA01 · 35 % (3,6 V)" in res_bat or "• 🔴 CA01 · 35 % (3,7 V)" in res_bat
-    assert "• 🟠 CA02 · 52 % (3,8 V)" in res_bat
-    assert "• CA01 · 🔴 35 % · 📡 ch 14,2 % · ⬆️ tx 2,4 %" in res_rtr
-    assert "• CA02 · 🟠 52 % · 📡 ch 11,0 % · ⬆️ tx 1,5 %" in res_rtr
+    assert "• 🔴 CA01 (!ca000001) · 35 % (3,65 V)" in res_bat
+    assert "• 🟠 CA02 (!ca000002) · 52 % (3,84 V)" in res_bat
+    assert "• CA01 (!ca000001) · 🔴 35 % · 📡 ch 14,2 % · ⬆️ tx 2,4 %" in res_rtr
+    assert "• CA02 (!ca000002) · 🟠 52 % · 📡 ch 11,0 % · ⬆️ tx 1,5 %" in res_rtr
+
+
+@pytest.mark.asyncio
+async def test_routers_powered_101_centinela_voltaje_y_sin_short_name() -> None:
+    """Verifica que battery_level=101 no imprima (101 %), descarte voltage=-0.001, admita ES-JA y muestre !id si no hay short_name."""
+    items: list[dict[str, Any]] = [
+        {
+            "id": "!e9758daf",
+            "short_name": "CO02",
+            "role": "ROUTER_LATE",
+            "province": "ES-CO",
+            "battery_level": 101,
+            "voltage": -0.001,
+            "powered": True,
+            "channel_utilization": 6.5,
+            "air_util_tx": 1.9,
+            "last_seen": "2027-01-02T10:32:30Z",
+        },
+        {
+            "id": "!f9b6f070",
+            "short_name": None,
+            "role": "ROUTER",
+            "province": "ES-JA",
+            "battery_level": 77,
+            "voltage": 3.964,
+            "powered": False,
+            "channel_utilization": 10.2,
+            "air_util_tx": 2.8,
+            "last_seen": "2027-01-02T10:13:40Z",
+        },
+    ]
+    comandos = _crear_gestor_comandos(items)
+    res_bat = await comandos.ejecutar_battery()
+    res_rtr = await comandos.ejecutar_routers()
+
+    assert "101 %" not in res_bat
+    assert "-0,00" not in res_bat
+    assert "• 🔌 CO02 (!e9758daf) · Alimentado ·" in res_bat
+    assert "📍 Jaén (1)" in res_bat
+    assert "• 🟢 !f9b6f070 · 77 % (3,96 V) ·" in res_bat
+    assert "• CO02 (!e9758daf) · 🔌 Red · 📡 ch 6,5 % · ⬆️ tx 1,9 %" in res_rtr
+    assert "• !f9b6f070 · 🔋 77 % · 📡 ch 10,2 % · ⬆️ tx 2,8 %" in res_rtr

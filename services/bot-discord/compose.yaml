@@ -1,7 +1,7 @@
 services:
   bot-discord:
     build: .
-    image: snm-bot-discord:${VERSION:-latest}
+    image: snm-bot-discord:${VERSION:-0.1.0}
     container_name: bot-discord
     restart: unless-stopped
     env_file:

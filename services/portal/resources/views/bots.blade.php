@@ -278,6 +278,16 @@
                                 <td>{{ __('portal.bots.perm_levels') }}</td>
                             </tr>
                             <tr>
+                                <td><code>/exterior [on|off]</code></td>
+                                <td>{!! __('portal.bots.cmd_exterior_desc') !!}</td>
+                                <td>{{ __('portal.bots.perm_levels') }}</td>
+                            </tr>
+                            <tr>
+                                <td><code>/pause</code> · <code>/resume</code></td>
+                                <td>{!! __('portal.bots.cmd_pause_resume_desc') !!}</td>
+                                <td>{{ __('portal.bots.perm_admins') }}</td>
+                            </tr>
+                            <tr>
                                 <td><code>/settings</code></td>
                                 <td>{{ __('portal.bots.cmd_settings_desc') }}</td>
                                 <td>{{ __('portal.bots.perm_anyone') }}</td>
@@ -321,14 +331,15 @@
                             <span style="font-family: var(--font-mono); color: var(--color-texto);">/status</span>
                             <span>{{ __('portal.bots.ex_status_header') }}</span>
                         </div>
-                        <pre class="bloque-codigo" style="margin: 0; border: none; border-radius: 0; flex: 1;"><code>Estado de la malla · 14:35:12
-Nodos activos (24 h): 142
+                        <pre class="bloque-codigo" style="margin: 0; border: none; border-radius: 0; flex: 1;"><code>📡 Estado de la malla · 14:35
+Nodos activos: 412 en 24 h · 655 en 7 días
 Routers activos (24 h): 18
-Gateways publicando: 9
-Saturación estimada del canal en Andalucía: 14.2 %
-Cádiz 18.5 % · Sevilla 12.1 % · Málaga 15.3 % · Córdoba 9.8 %
-Alertas abiertas: 0 alto · 1 medio · 3 bajo
-Infraestructura: 1 · Clientes: 3</code></pre>
+Gateways publicando: 7
+Carga media del canal en Andalucía: 14,2 %
+🟠 Cádiz 21,5 % · 🟢 Málaga 15,3 % · 🟢 Sevilla 12,1 % · 🟢 Córdoba 9,8 %
+Alertas abiertas: 1 alto · 3 bajo
+Infraestructura 1 · Clientes 3
+https://{{ config('proyecto.dominio') }}</code></pre>
                     </div>
 
                     <!-- Ejemplo: /battery -->
@@ -341,15 +352,15 @@ Infraestructura: 1 · Clientes: 3</code></pre>
 🔴 1 crítico · 🟠 1 bajo · 🟢 2 normales · 🔌 1 alimentado
 
 📍 Cádiz (2)
-• 🔴 CAD1 · 18 % (3,5 V) · hace 20 min
-• 🔌 CAD3 · Alimentado · hace 1 min
+• 🔴 CAD1 (!30618df9) · 18 % (3,52 V) · hace 20 min
+• 🔌 CAD3 (!63760c00) · Alimentado · hace 1 min
 
 📍 Sevilla (1)
-• 🟠 SEV2 · 34 % (3,7 V) · hace 2 h
+• 🟠 SEV2 (!b62448bb) · 48 % (3,79 V) · hace 2 h
 
 📍 Málaga (2)
-• 🟢 MAL4 · 81 % (4,1 V) · hace 5 min
-• 🟢 MAL5 · 92 % (4,2 V) · hace 12 min</code></pre>
+• 🟢 MAL2 (!6689c490) · 81 % (4,05 V) · hace 5 min
+• 🟢 MAL4 (!6cea09be) · 92 % (4,18 V) · hace 12 min</code></pre>
                     </div>
 
                     <!-- Ejemplo: /routers -->
@@ -361,14 +372,14 @@ Infraestructura: 1 · Clientes: 3</code></pre>
                         <pre class="bloque-codigo" style="margin: 0; border: none; border-radius: 0; flex: 1;"><code>📶 Routers de la red · Andalucía (4 activos en 7d)
 
 📍 Cádiz (2)
-• CAD1 · 🟠 34 % · 📡 ch 22,5 % · ⬆️ tx 3,1 % · hace 2 min
-• CAD3 · 🔌 Red · 📡 ch 8,0 % · ⬆️ tx 1,2 % · hace 1 min
-
-📍 Sevilla (1)
-• SEV2 · 🔋 75 % · 📡 ch — · ⬆️ tx — · hace 3 h
+• CAD1 (!30618df9) · 🟠 48 % · 📡 ch 22,5 % · ⬆️ tx 3,1 % · hace 2 min
+• CAD3 (!63760c00) · 🔌 Red · 📡 ch 8,0 % · ⬆️ tx 1,2 % · hace 1 min
 
 📍 Málaga (1)
-• MAL4 · 🔋 81 % · 📡 ch 14,2 % · ⬆️ tx 0,9 % · hace 5 min</code></pre>
+• MAL4 (!6cea09be) · 🔋 81 % · 📡 ch 14,2 % · ⬆️ tx 0,9 % · hace 5 min
+
+📍 Sevilla (1)
+• SEV2 (!b62448bb) · 🔋 75 % · 📡 ch — · ⬆️ tx — · hace 3 h</code></pre>
                     </div>
 
                     <!-- Ejemplo: /levels y /types -->
@@ -377,13 +388,11 @@ Infraestructura: 1 · Clientes: 3</code></pre>
                             <span style="font-family: var(--font-mono); color: var(--color-texto);">/levels · /types</span>
                             <span>{{ __('portal.bots.ex_filters_header') }}</span>
                         </div>
-                        <pre class="bloque-codigo" style="margin: 0; border: none; border-radius: 0; flex: 1;"><code># Modificación de niveles de severidad:
-> /levels medio alto
-Riesgos activos en este canal: medio, alto
+                        <pre class="bloque-codigo" style="margin: 0; border: none; border-radius: 0; flex: 1;"><code>> /levels medio alto
+Riesgos activos en este chat: medio, alto.
 
-# Modificación de tipos de incidente:
 > /types infraestructura
-Tipos activos en este canal: infraestructura</code></pre>
+Tipos activos en este chat: infraestructura.</code></pre>
                     </div>
 
                     <!-- Ejemplo: /settings -->
@@ -392,9 +401,13 @@ Tipos activos en este canal: infraestructura</code></pre>
                             <span style="font-family: var(--font-mono); color: var(--color-texto);">/settings</span>
                             <span>{{ __('portal.bots.ex_settings_header') }}</span>
                         </div>
-                        <pre class="bloque-codigo" style="margin: 0; border: none; border-radius: 0; flex: 1;"><code>Configuración de este canal:
-Este canal recibe alertas de riesgo medio y alto, de tipo infraestructura.
-Activo desde: 2026-09-15 10:20 UTC</code></pre>
+                        <pre class="bloque-codigo" style="margin: 0; border: none; border-radius: 0; flex: 1;"><code>⚙️ Configuración de este chat
+Riesgos: medio, alto (opciones: bajo, medio, alto, todos)
+Tipos: infraestructura (por defecto) (opciones: infraestructura, clientes, todos)
+Nodos exterior: ❌ Solo Andalucía (por defecto)
+Estado: ✅ Activo (recibiendo alertas)
+Activo desde el 08/10/2026
+Avisos enviados aquí: 14 (último: hoy 12:03)</code></pre>
                     </div>
 
                     <!-- Ejemplo: /help -->
@@ -403,8 +416,10 @@ Activo desde: 2026-09-15 10:20 UTC</code></pre>
                             <span style="font-family: var(--font-mono); color: var(--color-texto);">/help</span>
                             <span>{{ __('portal.bots.ex_help_header') }}</span>
                         </div>
-                        <pre class="bloque-codigo" style="margin: 0; border: none; border-radius: 0; flex: 1;"><code>/status · /battery · /routers · /levels · /types · /settings
-Cómo usar el bot: https://{{ config('proyecto.dominio') }}/bots</code></pre>
+                        <pre class="bloque-codigo" style="margin: 0; border: none; border-radius: 0; flex: 1;"><code>Bot de alertas de {{ config('proyecto.nombre', 'Andalucía Mesh') }}
+/status · /battery [provincia] · /routers [provincia]
+/levels · /types · /exterior · /pause · /resume · /settings
+Más información: https://{{ config('proyecto.dominio') }}/bots</code></pre>
                     </div>
 
                 </div>
@@ -489,9 +504,9 @@ Cómo usar el bot: https://{{ config('proyecto.dominio') }}/bots</code></pre>
                                 {{ __('portal.bots.chat_format') }}
                             </div>
                             <div class="bloque-codigo" style="margin: 0; font-size: 1rem; line-height: 1.6; background: var(--color-superficie-sutil); border: 1px solid var(--color-borde); border-left: 5px solid var(--color-critico-texto); padding: 1.25rem 1.5rem;"><code>🔴 ALTO · Infraestructura · Bucle de reinicio
-!3a8f1c04 (Cádiz-Repetidor-Norte) · ROUTER · Cádiz
-!3a8f1c04 se ha reiniciado 7 veces en la última hora
-https://{{ config('proyecto.dominio') }}/alertas/alt-90412</code></div>
+CAD1 (Cádiz-Repetidor-Norte) · !3a8f1c04 · ROUTER · Cádiz
+CAD1 se ha reiniciado 7 veces en la última hora
+https://{{ config('proyecto.dominio') }}/alertas/01JABCDXYZ7Q8R9S0T1V2W3X4Y</code></div>
                         </div>
 
                         <!-- Características clave del sistema de avisos -->

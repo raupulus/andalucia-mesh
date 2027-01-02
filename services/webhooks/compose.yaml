@@ -1,7 +1,7 @@
 services:
   webhooks:
     build: .
-    image: snm-webhooks:${VERSION:-latest}
+    image: snm-webhooks:${VERSION:-0.1.0}
     container_name: webhooks
     restart: unless-stopped
     env_file:

@@ -148,21 +148,43 @@ class Routers
             }
 
             $items = $query->get()->map(function ($r) {
+                $rawBattery = $r->battery_level !== null ? (int) $r->battery_level : null;
+                $powered = (bool) $r->powered || ($rawBattery !== null && $rawBattery > 100);
+                // No publicar el valor centinela > 100 de Meshtastic como porcentaje de batería
+                $batteryLevel = $powered ? null : $rawBattery;
+
+                $rawVoltage = $r->voltage !== null ? (float) $r->voltage : null;
+                // Descartar valores centinela negativos o cero (ej. -0.001 sin sensor ADC/INA)
+                $voltage = ($rawVoltage !== null && $rawVoltage > 0.0) ? round($rawVoltage, 2) : null;
+
+                $chutil = $r->channel_utilization !== null ? round((float) $r->channel_utilization, 1) : null;
+                $airTx = $r->air_util_tx !== null ? round((float) $r->air_util_tx, 1) : null;
+
                 return [
                     'id' => (string) $r->id,
+                    'short' => $r->short_name,
                     'short_name' => $r->short_name,
+                    'long' => $r->long_name,
                     'long_name' => $r->long_name,
                     'role' => (string) $r->role,
                     'province' => $r->province,
                     'latitude' => isset($r->latitude) && $r->latitude !== null ? (float) $r->latitude : null,
                     'longitude' => isset($r->longitude) && $r->longitude !== null ? (float) $r->longitude : null,
                     'hw_model' => $r->hw_model,
-                    'battery_level' => $r->battery_level !== null ? (int) $r->battery_level : null,
-                    'voltage' => $r->voltage !== null ? round((float) $r->voltage, 2) : null,
-                    'powered' => (bool) $r->powered,
+                    'battery' => [
+                        'level' => $batteryLevel,
+                        'voltage' => $voltage,
+                        'powered' => $powered,
+                        'at' => $r->battery_at,
+                    ],
+                    'battery_level' => $batteryLevel,
+                    'voltage' => $voltage,
+                    'powered' => $powered,
                     'battery_at' => $r->battery_at,
-                    'channel_utilization' => $r->channel_utilization !== null ? round((float) $r->channel_utilization, 1) : null,
-                    'air_util_tx' => $r->air_util_tx !== null ? round((float) $r->air_util_tx, 1) : null,
+                    'chutil' => $chutil,
+                    'channel_utilization' => $chutil,
+                    'tx' => $airTx,
+                    'air_util_tx' => $airTx,
                     'metrics_at' => $r->metrics_at,
                     'last_seen' => (string) $r->last_seen,
                     'is_gateway' => (bool) $r->is_gateway,

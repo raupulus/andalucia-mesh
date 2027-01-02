@@ -149,8 +149,7 @@ Solo routers (rol en `INFRA_ROLES`) vistos en 7 días, es decir, las filas de `a
 }
 ```
 
-- `battery` sale de `battery_level`, `voltage`, `battery_at` y `powered`; con `battery_at` de hace más de 12 h, sus cuatro campos van a `null`. `powered: true` → `level: null` (no se publica 101 %).
-- `chutil` = `channel_utilization`, `tx` = `air_util_tx`; `null` si `metrics_at` tiene más de 12 h.
+- `battery` se expone tanto como objeto estructurado (`{level, voltage, powered, at}`) como en claves planas compatibles (`battery_level`, `voltage`, `powered`, `battery_at`), al igual que `short`/`short_name`, `long`/`long_name`, `chutil`/`channel_utilization` y `tx`/`air_util_tx`. `powered: true` (`battery_level > 100`) fuerza `level: null` y `battery_level: null` (nunca se publica `101 %`), y los voltajes centinela `<= 0` (ej. `-0.001` sin sensor) se normalizan a `null`. En la API pública (`StatsApiController@routers`) nunca se incluyen `latitude` ni `longitude` (`RN-05`).
 
 ## Contratos propios
 
@@ -176,4 +175,4 @@ Las respuestas de esta página (claves y significado), el catálogo de rankings 
 6. **Dado** `period=year`, **cuando** se pide cualquier endpoint con periodos, **entonces** `400` `invalid_parameter` con `parameters.period`.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-08
+> Creado: 2026-10-07 · Última revisión: 2027-01-02

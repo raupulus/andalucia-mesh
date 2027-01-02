@@ -19,20 +19,34 @@ PROVINCIAS: dict[str, str] = {
     "FUERA": "Fuera de Andalucía",
 }
 
+ALIAS_PROVINCIAS_ISO: dict[str, str] = {
+    "ES-HU": "ES-H",
+    "ES-JA": "ES-J",
+}
+
 PROVINCIAS_ANDALUCIA: frozenset[str] = frozenset(
     {"ES-AL", "ES-CA", "ES-CO", "ES-GR", "ES-H", "ES-J", "ES-MA", "ES-SE"}
 )
+
+
+def normalizar_codigo_provincia(codigo: str | None) -> str | None:
+    """Normaliza códigos ISO provinciales admitiendo alias históricos (ES-HU -> ES-H, ES-JA -> ES-J)."""
+    if not codigo:
+        return None
+    limpio = str(codigo).strip().upper()
+    if not limpio:
+        return None
+    return ALIAS_PROVINCIAS_ISO.get(limpio, limpio)
 
 
 def es_nodo_exterior(nodo_id: str, nodo_info: dict[str, Any] | None) -> bool:
     """Indica si un nodo está ubicado fuera de Andalucía según su provincia asignada."""
     if nodo_id == "all" or not nodo_info:
         return False
-    prov = nodo_info.get("provincia")
-    if not prov:
+    prov_norm = normalizar_codigo_provincia(nodo_info.get("provincia"))
+    if not prov_norm:
         return False
-    prov_upper = str(prov).strip().upper()
-    return prov_upper == "FUERA" or prov_upper not in PROVINCIAS_ANDALUCIA
+    return prov_norm == "FUERA" or prov_norm not in PROVINCIAS_ANDALUCIA
 
 
 @dataclass
@@ -76,9 +90,10 @@ def formatear_fecha_hora(dt: datetime, tz_nombre: str = "Europe/Madrid") -> str:
 
 def obtener_nombre_provincia(codigo: str | None) -> str | None:
     """Obtiene el nombre en español de la provincia."""
-    if not codigo:
+    cod_norm = normalizar_codigo_provincia(codigo)
+    if not cod_norm:
         return None
-    return PROVINCIAS.get(codigo.upper(), codigo)
+    return PROVINCIAS.get(cod_norm, cod_norm)
 
 
 def construir_sujeto(nodo: str, nodos: list[str] | None, nodo_info: dict[str, str | None] | None) -> str:
@@ -233,9 +248,25 @@ def formatear_resumen_neutro(
     riesgo_maximo: str,
     dominio_proyecto: str,
 ) -> AvisoNeutro:
-    """Construye un aviso neutro para resúmenes de ráfagas acumuladas."""
-    icono = "🔴" if riesgo_maximo == "alto" else "🟠"
-    color_token = "critico" if riesgo_maximo == "alto" else "aviso"
+    """Construye un aviso neutro para resúmenes de ráfagas acumuladas respetando la severidad máxima real."""
+    riesgo_norm = riesgo_maximo.strip().lower()
+    if riesgo_norm == "alto":
+        icono = "🔴"
+        color_token = "critico"
+        es_silencioso = False
+    elif riesgo_norm == "medio":
+        icono = "🟠"
+        color_token = "aviso"
+        es_silencioso = False
+    elif riesgo_norm == "bajo":
+        icono = "🔵"
+        color_token = "info"
+        es_silencioso = True
+    else:
+        icono = "⚪"
+        color_token = "info"
+        es_silencioso = False
+
     total = len(etiquetas)
     titulo = f"{icono} {total} alertas más de {regla_nombre} en 2 min"
 
@@ -254,7 +285,7 @@ def formatear_resumen_neutro(
         enlace=enlace,
         color_token=color_token,
         fecha=datetime.now(UTC),
-        es_silencioso=False,
+        es_silencioso=es_silencioso,
         transicion="resumen",
         alerta_id=None,
         nodo_id=None,

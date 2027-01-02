@@ -292,17 +292,17 @@ Provincias de mayor a menor carga, icono por los cortes del mapa (🟢 ≤ 20 %,
 🔴 1 crítico · 🟠 1 bajo · 🟢 34 normales · 🔌 2 alimentados
 
 📍 Cádiz (2)
-• 🔴 CAD1 · 18 % (3,52 V) · hace 20 min
-• 🔌 CAD3 · Alimentado · hace 1 min
+• 🔴 CAD1 (!a1b2c3d4) · 18 % (3,52 V) · hace 20 min
+• 🔌 CAD3 (!c3d4e5f6) · Alimentado · hace 1 min
 
 📍 Sevilla (1)
-• 🟠 SEV2 · 48 % (3,79 V) · hace 2 h
+• 🟠 SEV2 (!b2c3d4e5) · 48 % (3,79 V) · hace 2 h
 
 📍 Málaga (1)
-• 🟢 MAL4 · 81 % (4,05 V) · hace 5 min
+• 🟢 MAL4 (!d4e5f6a7) · 81 % (4,05 V) · hace 5 min
 ```
 
-Agrupado por provincia (orden alfabético). Resumen superior con recuento de estados. Dentro de cada provincia: nodos ordenados de menor a mayor nivel de batería, seguidos de alimentados y sin telemetría. Icono por los cortes dinámicos de `battery-low` para infraestructura (`thresholds` de `/api/v1/routers`, por defecto 40 % y 60 %): 🔴 < 40 %, 🟠 < 60 %, 🟢 el resto, 🔌 alimentado, ⚪ sin telemetría. Nunca incluye nodos de fuera de Andalucía.
+Agrupado por provincia (orden alfabético, admitiendo también alias ISO `ES-HU` → `ES-H` y `ES-JA` → `ES-J`). Resumen superior con recuento de estados. Dentro de cada provincia: nodos ordenados de menor a mayor nivel de batería, seguidos de alimentados y sin telemetría, mostrando siempre el nombre corto acompañado del identificador (`CORTO (!id)`, o solo `!id` si el nodo aún no ha difundido `NodeInfo`). Voltajes con 2 decimales y descarte de valores centinela `<= 0` o porcentajes `> 100` en nodos alimentados. Icono por los cortes dinámicos de `battery-low` para infraestructura (`thresholds` de `/api/v1/routers`, por defecto 40 % y 60 %): 🔴 < 40 %, 🟠 < 60 %, 🟢 el resto, 🔌 alimentado, ⚪ sin telemetría. Nunca incluye nodos de fuera de Andalucía.
 
 `/routers`
 
@@ -310,14 +310,14 @@ Agrupado por provincia (orden alfabético). Resumen superior con recuento de est
 📶 Routers de la red · Andalucía (38 activos en 7d)
 
 📍 Cádiz (2)
-• CAD1 · 🟠 48 % · 📡 ch 22,5 % · ⬆️ tx 3,1 % · hace 2 min
-• CAD3 · 🔌 Red · 📡 ch 8,0 % · ⬆️ tx 1,2 % · hace 1 min
+• CAD1 (!a1b2c3d4) · 🟠 48 % · 📡 ch 22,5 % · ⬆️ tx 3,1 % · hace 2 min
+• CAD3 (!c3d4e5f6) · 🔌 Red · 📡 ch 8,0 % · ⬆️ tx 1,2 % · hace 1 min
 
 📍 Sevilla (1)
-• SEV2 · 🔋 75 % · 📡 ch — · ⬆️ tx — · hace 3 h
+• SEV2 (!b2c3d4e5) · 🔋 75 % · 📡 ch — · ⬆️ tx — · hace 3 h
 ```
 
-Agrupado por provincia (orden alfabético del nombre) con contador de routers por provincia, y dentro, por nombre corto. Iconos de estado de batería (🔴 < 40 %, 🟠 < 60 %, 🔋 normal, 🔌 Red alimentado, ⚪ sin datos, según `thresholds` dinámicos del portal) y métricas de canal (`chutil`) y transmisión (`tx`). Nunca incluye nodos de fuera de Andalucía.
+Agrupado por provincia (orden alfabético del nombre) con contador de routers por provincia, y dentro, por nombre corto (`CORTO (!id)`, o `!id` si aún no dispone de nombre corto). Iconos de estado de batería (🔴 < 40 %, 🟠 < 60 %, 🔋 normal, 🔌 Red alimentado, ⚪ sin datos, según `thresholds` dinámicos del portal) y métricas de canal (`chutil`) y transmisión (`tx`). Nunca incluye nodos de fuera de Andalucía.
 
 `/levels medio alto` → `Riesgos activos en este chat: medio, alto.` · `/types` → `Tipos activos en este chat: infraestructura (por defecto).`
 
@@ -751,4 +751,4 @@ Actualizar: cambiar la etiqueta de la imagen en `compose.yaml` y repetir el paso
 13. **Retención 1 año** para envíos y entregas; destinos inactivos se borran al año de su baja.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-12-29
+> Creado: 2026-10-07 · Última revisión: 2027-01-02

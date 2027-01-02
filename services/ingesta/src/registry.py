@@ -9,6 +9,8 @@ Mantiene el estado vivo más reciente de cada nodo y gateway de la red para:
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import re
 import statistics
 from dataclasses import dataclass, field
@@ -65,18 +67,26 @@ class NodeRecord:
             "province": self.province,
         }
 
-    def update_from_peer_item(self, item: dict[str, Any]) -> None:
-        """Actualiza los metadatos de un nodo desde un objeto de sincronización de peers.
+    def update_from_peer_item(self, item: dict[str, Any], observed_at: datetime | None = None) -> None:
+        """Actualiza metadatos y telemetría de un nodo desde un objeto de sincronización de peers.
 
-        Protege campos clave (nombre corto, largo y rol) contra sobreescrituras por
-        datos sintéticos o placeholders genéricos emitidos por PotatoMesh u otros peers.
+        Soporta tanto el esquema plano snake_case de PotatoMesh GET /api/nodes como
+        estructuras anidadas camelCase (`user`, `deviceMetrics`), y protege nombres
+        reales y roles de infraestructura frente a fichas sintéticas de terceros.
         """
         node_id = self.id
         node_hex = node_id.lstrip("!").lower()
         is_synthetic = bool(item.get("synthetic"))
-        peer_short = str(item.get("short_name") or "").replace("\x00", "").strip()
-        peer_long = str(item.get("long_name") or "").replace("\x00", "").strip()
-        peer_role = str(item.get("role") or "").replace("\x00", "").strip()
+        user_block = item.get("user") if isinstance(item.get("user"), dict) else {}
+
+        raw_short = item.get("short_name") if item.get("short_name") is not None else user_block.get("shortName")
+        raw_long = item.get("long_name") if item.get("long_name") is not None else user_block.get("longName")
+        raw_role = item.get("role") if item.get("role") is not None else user_block.get("role")
+        raw_hw = item.get("hw_model") if item.get("hw_model") is not None else (item.get("hwModel") or user_block.get("hwModel"))
+
+        peer_short = str(raw_short or "").replace("\x00", "").strip()
+        peer_long = str(raw_long or "").replace("\x00", "").strip()
+        peer_role = str(raw_role or "").replace("\x00", "").strip()
 
         is_generic_long = bool(re.match(r"^Meshtastic\s+[0-9a-fA-F]{4}$", peer_long, re.IGNORECASE))
         is_generic_short = len(node_hex) >= 4 and peer_short.lower() == node_hex[-4:]
@@ -104,8 +114,8 @@ class NodeRecord:
             if not (has_real_local_name and is_generic_long):
                 self.long_name = peer_long
 
-        if item.get("hw_model"):
-            self.hw_model = str(item["hw_model"]).replace("\x00", "")
+        if raw_hw:
+            self.hw_model = str(raw_hw).replace("\x00", "")
 
         # 2. Rol: no degradar routers de infraestructura ni aceptar CLIENT_HIDDEN sintético
         infra_roles = {"ROUTER", "ROUTER_LATE", "REPEATER"}
@@ -123,6 +133,117 @@ class NodeRecord:
 
         if item.get("firmware"):
             self.firmware = str(item["firmware"]).replace("\x00", "")
+
+        # 3. Huella SHA-256 truncada de clave pública si viene en base64 y no se conocía aún
+        raw_pk = item.get("public_key") or user_block.get("publicKey")
+        if raw_pk and isinstance(raw_pk, str) and not self.public_key_fp:
+            try:
+                pk_bytes = base64.b64decode(raw_pk, validate=False)
+                if pk_bytes:
+                    self.public_key_fp = hashlib.sha256(pk_bytes).hexdigest()[:16]
+            except (ValueError, TypeError):
+                pass
+
+        # 4. Telemetría de dispositivo reportada por el peer (batería, voltaje, chutil, tx, uptime)
+        ts = observed_at or self.last_seen
+        dm_snake = item.get("device_metrics") if isinstance(item.get("device_metrics"), dict) else {}
+        dm_camel = item.get("deviceMetrics") if isinstance(item.get("deviceMetrics"), dict) else {}
+
+        raw_bat = (
+            item.get("battery_level")
+            if item.get("battery_level") is not None
+            else (
+                item.get("batteryLevel")
+                if item.get("batteryLevel") is not None
+                else (dm_snake.get("battery_level") if dm_snake.get("battery_level") is not None else dm_camel.get("batteryLevel"))
+            )
+        )
+        if raw_bat is not None:
+            try:
+                bat_int = int(round(float(raw_bat)))
+                if 0 <= bat_int <= 255:
+                    self.battery_level = bat_int
+                    if self.battery_at is None or ts >= self.battery_at:
+                        self.battery_at = ts
+            except (ValueError, TypeError):
+                pass
+
+        raw_volt = (
+            item.get("voltage")
+            if item.get("voltage") is not None
+            else (dm_snake.get("voltage") if dm_snake.get("voltage") is not None else dm_camel.get("voltage"))
+        )
+        if raw_volt is not None:
+            try:
+                volt_f = round(float(raw_volt), 3)
+                # Descartar centinelas negativos o nulos (ej. -0.001 en nodos sin sensor INA/ADC)
+                if volt_f > 0.0:
+                    self.voltage = volt_f
+                    if self.battery_at is None or ts >= self.battery_at:
+                        self.battery_at = ts
+            except (ValueError, TypeError):
+                pass
+
+        raw_chutil = (
+            item.get("channel_utilization")
+            if item.get("channel_utilization") is not None
+            else (
+                item.get("channelUtilization")
+                if item.get("channelUtilization") is not None
+                else (
+                    dm_snake.get("channel_utilization")
+                    if dm_snake.get("channel_utilization") is not None
+                    else dm_camel.get("channelUtilization")
+                )
+            )
+        )
+        if raw_chutil is not None:
+            try:
+                ch_f = round(float(raw_chutil), 1)
+                if 0.0 <= ch_f <= 100.0:
+                    self.channel_utilization = ch_f
+                    if self.metrics_at is None or ts >= self.metrics_at:
+                        self.metrics_at = ts
+            except (ValueError, TypeError):
+                pass
+
+        raw_tx = (
+            item.get("air_util_tx")
+            if item.get("air_util_tx") is not None
+            else (
+                item.get("airUtilTx")
+                if item.get("airUtilTx") is not None
+                else (dm_snake.get("air_util_tx") if dm_snake.get("air_util_tx") is not None else dm_camel.get("airUtilTx"))
+            )
+        )
+        if raw_tx is not None:
+            try:
+                tx_f = round(float(raw_tx), 1)
+                if 0.0 <= tx_f <= 100.0:
+                    self.air_util_tx = tx_f
+                    if self.metrics_at is None or ts >= self.metrics_at:
+                        self.metrics_at = ts
+            except (ValueError, TypeError):
+                pass
+
+        raw_uptime = (
+            item.get("uptime_seconds")
+            if item.get("uptime_seconds") is not None
+            else (
+                item.get("uptimeSeconds")
+                if item.get("uptimeSeconds") is not None
+                else (dm_snake.get("uptime_seconds") if dm_snake.get("uptime_seconds") is not None else dm_camel.get("uptimeSeconds"))
+            )
+        )
+        if raw_uptime is not None:
+            try:
+                up_int = int(round(float(raw_uptime)))
+                if up_int > 0:
+                    self.uptime_seconds = up_int
+                    if self.uptime_at is None or ts >= self.uptime_at:
+                        self.uptime_at = ts
+            except (ValueError, TypeError):
+                pass
 
 
 @dataclass
@@ -182,7 +303,8 @@ class NodeRegistry:
             self.nodes[node_id] = rec
             self.dirty_nodes.add(node_id)
         else:
-            rec.last_seen = now
+            if now > rec.last_seen:
+                rec.last_seen = now
             self.dirty_nodes.add(node_id)
         return rec
 

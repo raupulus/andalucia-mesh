@@ -2,6 +2,8 @@
 
 import logging
 import sys
+from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 from aiogram import Bot
@@ -31,9 +33,32 @@ logger = logging.getLogger("bot_telegram.adaptador")
 class AdaptadorEnvioTelegram:
     """Implementa AdaptadorPlataforma para interactuar con la Bot API de Telegram."""
 
-    def __init__(self, bot: Bot) -> None:
-        """Inicializa el adaptador con la instancia del bot de aiogram."""
+    def __init__(
+        self,
+        bot: Bot,
+        on_plataforma_ok: Callable[[], None] | None = None,
+        on_plataforma_error: Callable[[], None] | None = None,
+    ) -> None:
+        """Inicializa el adaptador con la instancia del bot de aiogram y callbacks de salud."""
         self.bot = bot
+        self._on_plataforma_ok = on_plataforma_ok
+        self._on_plataforma_error = on_plataforma_error
+        self.ultimo_ok_at: datetime | None = None
+        self.fallo_desde_at: datetime | None = None
+
+    def _marcar_ok(self) -> None:
+        """Registra comunicación exitosa con la API de Telegram."""
+        self.ultimo_ok_at = datetime.now(UTC)
+        self.fallo_desde_at = None
+        if self._on_plataforma_ok:
+            self._on_plataforma_ok()
+
+    def _marcar_error_red(self) -> None:
+        """Registra fallo de red o servidor 5xx contra la API de Telegram."""
+        if self.fallo_desde_at is None:
+            self.fallo_desde_at = datetime.now(UTC)
+        if self._on_plataforma_error:
+            self._on_plataforma_error()
 
     def serializar_contenido(self, aviso: AvisoNeutro) -> dict[str, Any]:
         """Delega la serialización a HTML."""
@@ -70,15 +95,19 @@ class AdaptadorEnvioTelegram:
                 reply_parameters=reply_params,
                 link_preview_options=link_preview,
             )
+            self._marcar_ok()
             return int(msg.message_id)
 
         except TelegramRetryAfter as e:
+            self._marcar_ok()
             raise ErrorTransitorio(f"429 Too Many Requests: espera {e.retry_after}s", retry_after=float(e.retry_after)) from e
 
         except (TelegramServerError, TelegramNetworkError) as e:
+            self._marcar_error_red()
             raise ErrorTransitorio(f"Fallo de red/servidor Telegram: {e}") from e
 
         except TelegramMigrateToChat as e:
+            self._marcar_ok()
             raise DestinoMigrado(nuevo_id=int(e.migrate_to_chat_id)) from e
 
         except TelegramUnauthorizedError:
@@ -86,17 +115,23 @@ class AdaptadorEnvioTelegram:
             sys.exit(1)
 
         except TelegramForbiddenError as e:
+            self._marcar_ok()
             msg_error = str(e).lower()
             if any(k in msg_error for k in ("kicked", "not a member", "deleted", "blocked")):
                 raise DestinoPerdido("expulsado") from e
             raise ErrorDestino(f"Permiso denegado en destino: {e}") from e
 
         except TelegramBadRequest as e:
+            self._marcar_ok()
+            params = getattr(e, "parameters", None)
+            migrate_id = getattr(params, "migrate_to_chat_id", None) if params is not None else None
+            if migrate_id:
+                raise DestinoMigrado(nuevo_id=int(migrate_id)) from e
+
             msg_error = str(e).lower()
             if "chat not found" in msg_error:
                 raise DestinoPerdido("chat_inexistente") from e
             if "migrate to" in msg_error:
-                # Extraer número si está en el mensaje
                 for p in msg_error.split():
                     if p.lstrip("-").isdigit():
                         raise DestinoMigrado(nuevo_id=int(p)) from e

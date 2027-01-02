@@ -100,19 +100,33 @@ async def main() -> None:
         now_utc = datetime.now(timezone.utc)
         for r in node_rows:
             n = registry.get_or_create_node(r["id"], r["last_seen"])
+            n.node_num = r["node_num"]
             n.short_name = r["short_name"]
             n.long_name = r["long_name"]
             n.role = r["role"]
             n.hw_model = r["hw_model"]
             n.firmware = r["firmware"]
+            n.public_key_fp = r["public_key_fp"]
             n.latitude = r["latitude"]
             n.longitude = r["longitude"]
             n.position_precision_m = r["position_precision_m"]
+            n.position_source = r["position_source"]
+            n.last_position_at = r["last_position_at"]
             n.province = r["province"]
+            n.border_uncertain = bool(r["border_uncertain"]) if r["border_uncertain"] is not None else False
+            n.hop_start_last = r["hop_start_last"]
+            n.hops_min_last = r["hops_min_last"]
             n.is_gateway = r["is_gateway"]
+            n.gateway_first_at = r["gateway_first_at"]
             n.battery_level = r["battery_level"]
+            n.voltage = r["voltage"] if (r["voltage"] is not None and r["voltage"] > 0.0) else None
+            n.battery_at = r["battery_at"]
             n.channel_utilization = r["channel_utilization"]
+            n.air_util_tx = r["air_util_tx"]
+            n.metrics_at = r["metrics_at"]
             n.uptime_seconds = r["uptime_seconds"]
+            n.uptime_at = r["uptime_at"]
+            n.last_reboot_at = r["last_reboot_at"]
             n.first_seen = r["first_seen"]
             n.last_seen = r["last_seen"]
 
@@ -283,7 +297,21 @@ async def main() -> None:
                         try:
                             peer_payload = json.loads(raw_payload.decode("utf-8"))
                             if t_info.event_type == "nodes":
-                                items = peer_payload if isinstance(peer_payload, list) else [peer_payload]
+                                if isinstance(peer_payload, list):
+                                    items = peer_payload
+                                elif isinstance(peer_payload, dict):
+                                    if "node_id" in peer_payload or "id" in peer_payload:
+                                        items = [peer_payload]
+                                    else:
+                                        # Mapa { "!nodeid": {...} }
+                                        items = [
+                                            {**val, "node_id": val.get("node_id") or val.get("id") or key}
+                                            for key, val in peer_payload.items()
+                                            if isinstance(val, dict)
+                                        ]
+                                else:
+                                    items = []
+
                                 for item in items:
                                     if not isinstance(item, dict):
                                         continue
@@ -295,28 +323,17 @@ async def main() -> None:
                                         node_id = f"!{node_id}"
 
                                     node_ts = now
-                                    if item.get("last_heard"):
+                                    raw_heard = item.get("last_heard") if item.get("last_heard") is not None else item.get("lastHeard")
+                                    if raw_heard:
                                         try:
-                                            node_ts = datetime.fromtimestamp(float(item["last_heard"]), timezone.utc)
+                                            node_ts = datetime.fromtimestamp(float(raw_heard), timezone.utc)
                                         except (ValueError, TypeError, OSError):
                                             node_ts = now
 
                                     node_rec = registry.get_or_create_node(node_id, node_ts)
 
-                                    # Actualizar campos protegiendo nombres reales y roles de infraestructura
-                                    node_rec.update_from_peer_item(item)
-                                    if item.get("battery_level") is not None:
-                                        try:
-                                            node_rec.battery_level = int(item["battery_level"])
-                                            node_rec.battery_at = node_ts
-                                        except (ValueError, TypeError):
-                                            pass
-                                    if item.get("voltage") is not None:
-                                        try:
-                                            node_rec.voltage = float(item["voltage"])
-                                            node_rec.battery_at = node_ts
-                                        except (ValueError, TypeError):
-                                            pass
+                                    # Actualizar identidad y telemetría protegiendo nombres reales y roles de infraestructura
+                                    node_rec.update_from_peer_item(item, observed_at=node_ts)
 
                                     # Coordenadas geográficas y provincia
                                     lat = item.get("latitude") if item.get("latitude") is not None else item.get("lat")
@@ -326,18 +343,26 @@ async def main() -> None:
                                             lat_f = float(lat)
                                             lon_f = float(lon)
                                             if -90.0 <= lat_f <= 90.0 and -180.0 <= lon_f <= 180.0 and not (lat_f == 0.0 and lon_f == 0.0):
+                                                pos_ts = node_ts
+                                                if item.get("position_time"):
+                                                    try:
+                                                        pos_ts = datetime.fromtimestamp(float(item["position_time"]), timezone.utc)
+                                                    except (ValueError, TypeError, OSError):
+                                                        pos_ts = node_ts
+
                                                 prec = float(item.get("precision_m", 10.0))
                                                 prov, uncertain = geo_engine.resolve_province(lat_f, lon_f, prec)
                                                 node_rec.latitude = lat_f
                                                 node_rec.longitude = lon_f
                                                 node_rec.position_precision_m = prec
                                                 node_rec.position_source = f"peer:{t_info.peer_id}"
-                                                node_rec.last_position_at = node_ts
+                                                if node_rec.last_position_at is None or pos_ts >= node_rec.last_position_at:
+                                                    node_rec.last_position_at = pos_ts
                                                 node_rec.province = prov
                                                 node_rec.border_uncertain = uncertain
 
                                                 storage.enqueue_position(
-                                                    at=node_ts,
+                                                    at=pos_ts,
                                                     node_id=node_id,
                                                     lat=lat_f,
                                                     lon=lon_f,
@@ -345,7 +370,7 @@ async def main() -> None:
                                                     precision_bits=item.get("precision_bits"),
                                                     precision_m=round(prec, 1),
                                                     source=f"peer:{t_info.peer_id}",
-                                                    gps_time=node_ts,
+                                                    gps_time=pos_ts,
                                                     province=prov,
                                                     border_uncertain=uncertain,
                                                 )
@@ -369,6 +394,13 @@ async def main() -> None:
                                         from_id = f"!{from_id}"
                                     node_rec = registry.get_or_create_node(from_id, now)
                                     registry.dirty_nodes.add(from_id)
+                        elif "local_stats" in payload_dict:
+                            ls = payload_dict["local_stats"]
+                            node_rec.channel_utilization = ls.get("channel_utilization", node_rec.channel_utilization)
+                            node_rec.air_util_tx = ls.get("air_util_tx", node_rec.air_util_tx)
+                            if ls.get("channel_utilization") is not None or ls.get("air_util_tx") is not None:
+                                node_rec.metrics_at = now
+                            registry.dirty_nodes.add(from_id)
                                 reporter.paquetes_unicos += len(msgs)
                                 continue
 
@@ -553,7 +585,6 @@ async def main() -> None:
                         node_rec.role = payload_dict.get("role", node_rec.role)
                         node_rec.hw_model = payload_dict.get("hw_model", node_rec.hw_model)
                         node_rec.public_key_fp = payload_dict.get("public_key_fp", node_rec.public_key_fp)
-                        node_rec.metrics_at = now
                         registry.dirty_nodes.add(from_id)
 
                     elif portnum_name == "position":
@@ -631,6 +662,13 @@ async def main() -> None:
                                 node_rec.uptime_seconds = uptime
                                 node_rec.uptime_at = now
 
+                            registry.dirty_nodes.add(from_id)
+                        elif "local_stats" in payload_dict:
+                            ls = payload_dict["local_stats"]
+                            node_rec.channel_utilization = ls.get("channel_utilization", node_rec.channel_utilization)
+                            node_rec.air_util_tx = ls.get("air_util_tx", node_rec.air_util_tx)
+                            if ls.get("channel_utilization") is not None or ls.get("air_util_tx") is not None:
+                                node_rec.metrics_at = now
                             registry.dirty_nodes.add(from_id)
 
                     # 5. Cálculos de enlace y tiempo de aire

@@ -250,4 +250,59 @@ class ApiPublicaTest extends TestCase
             throw new RuntimeException('Fallo sin respaldo');
         });
     }
+
+    /**
+     * Comprueba que GET /api/v1/routers oculta coordenadas GPS (RN-05) y normaliza nodos alimentados/centinela.
+     */
+    public function test_routers_api_oculta_coordenadas_y_normaliza_telemetria(): void
+    {
+        $seed = \App\Services\AlertThresholdService::currentCacheSeed();
+        $params = [
+            'province' => null,
+            'sort' => 'battery_asc',
+            'ambito' => 'andalucia',
+        ];
+        if ($seed !== '') {
+            $params['_th_seed'] = $seed;
+        }
+        ksort($params);
+        $hash = sha1(json_encode($params, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '');
+
+        Cache::put("api1:routers:{$hash}:fresco", [
+            'datos' => [
+                'count' => 1,
+                'thresholds' => ['battery_warning_pct' => 60.0, 'battery_critical_pct' => 40.0],
+                'items' => [
+                    [
+                        'id' => '!e9758daf',
+                        'short' => 'CO02',
+                        'short_name' => 'CO02',
+                        'role' => 'ROUTER_LATE',
+                        'province' => 'ES-CO',
+                        'latitude' => 37.88,
+                        'longitude' => -4.77,
+                        'battery' => ['level' => null, 'voltage' => null, 'powered' => true, 'at' => '2027-01-02T10:32:30Z'],
+                        'battery_level' => null,
+                        'voltage' => null,
+                        'powered' => true,
+                        'chutil' => 6.5,
+                        'channel_utilization' => 6.5,
+                        'tx' => 1.9,
+                        'air_util_tx' => 1.9,
+                        'last_seen' => '2027-01-02T10:32:30Z',
+                    ],
+                ],
+            ],
+            'generado_en' => '2027-01-02T10:33:00Z',
+        ], 60);
+
+        $response = $this->get('/api/v1/routers');
+        $response->assertStatus(200);
+        $response->assertJsonPath('items.0.short_name', 'CO02');
+        $response->assertJsonPath('items.0.short', 'CO02');
+        $response->assertJsonPath('items.0.powered', true);
+        $response->assertJsonPath('items.0.battery_level', null);
+        $this->assertArrayNotHasKey('latitude', $response->json('items.0'));
+        $this->assertArrayNotHasKey('longitude', $response->json('items.0'));
+    }
 }

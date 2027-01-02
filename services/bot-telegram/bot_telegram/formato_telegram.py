@@ -6,7 +6,7 @@ from typing import Any
 
 from nucleo.formato import AvisoNeutro
 
-REGEX_ID_NODO = re.compile(r"(![0-9a-f]{8})")
+REGEX_ID_NODO = re.compile(r"(![0-9a-f]{8})", re.IGNORECASE)
 
 
 class AdaptadorFormatoTelegram:

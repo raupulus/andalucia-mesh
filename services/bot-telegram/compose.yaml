@@ -1,7 +1,7 @@
 services:
   bot-telegram:
     build: .
-    image: snm-bot-telegram:${VERSION:-latest}
+    image: snm-bot-telegram:${VERSION:-0.1.0}
     container_name: bot-telegram
     restart: unless-stopped
     env_file:

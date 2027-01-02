@@ -500,4 +500,56 @@ def test_peer_update_populates_new_node_and_allows_real_overwrites() -> None:
     assert ph_node.role == "ROUTER"
 
 
+def test_peer_update_populates_telemetry_and_filters_sentinel_voltage() -> None:
+    """Verifica que update_from_peer_item extrae chutil, air_util_tx, batería, uptime y descarta voltajes centinela <= 0."""
+    now = datetime.now(timezone.utc)
+    node = NodeRecord(id="!7698895a", first_seen=now, last_seen=now)
+
+    node.update_from_peer_item(
+        {
+            "node_id": "!7698895a",
+            "short_name": "AL01",
+            "long_name": "Repetidor Almería 01",
+            "role": "ROUTER",
+            "battery_level": 97.0,
+            "voltage": 4.151000022888184,
+            "channel_utilization": 16.28,
+            "air_util_tx": 2.41,
+            "uptime_seconds": 1716445,
+            "public_key": "SYSLOjYcQmryfa55lhKor/Ft3e1hHWSAr17WTrcDFXo=",
+        },
+        observed_at=now,
+    )
+
+    assert node.short_name == "AL01"
+    assert node.battery_level == 97
+    assert node.voltage == 4.151
+    assert node.battery_at == now
+    assert node.channel_utilization == 16.3
+    assert node.air_util_tx == 2.4
+    assert node.metrics_at == now
+    assert node.uptime_seconds == 1716445
+    assert node.uptime_at == now
+    assert node.public_key_fp is not None and len(node.public_key_fp) == 16
+
+    # Un voltaje centinela negativo (-0.001) en un nodo alimentado no debe pisar un voltaje válido ni guardarse
+    node_powered = NodeRecord(id="!e9758daf", first_seen=now, last_seen=now)
+    node_powered.update_from_peer_item(
+        {
+            "short_name": "CO02",
+            "role": "ROUTER_LATE",
+            "battery_level": 101,
+            "voltage": -0.001,
+            "channel_utilization": 6.5,
+            "air_util_tx": 1.9,
+        },
+        observed_at=now,
+    )
+    assert node_powered.battery_level == 101
+    assert node_powered.voltage is None
+    assert node_powered.channel_utilization == 6.5
+    assert node_powered.air_util_tx == 1.9
+
+
+
 

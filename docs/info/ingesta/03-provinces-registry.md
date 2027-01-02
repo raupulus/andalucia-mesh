@@ -74,6 +74,7 @@ Al recibir nodos desde instancias federadas (`snm/v1/peer/<peer_id>/nodes`, emit
   2. **Invariabilidad de infraestructura:** Si el nodo local tiene rol de infraestructura (`ROUTER`, `ROUTER_LATE`, `REPEATER`), se rechaza cualquier degradación a rol cliente (`CLIENT`, `CLIENT_MUTE`, etc.) o a `CLIENT_HIDDEN`.
   3. **Rechazo de CLIENT_HIDDEN:** Ningún nodo que ya disponga de rol conocido aceptará `CLIENT_HIDDEN` ni placeholders genéricos procedentes de sincronización de peers.
   4. Nodos nuevos o registros que solo poseían nombres sintéticos sí se actualizan con la información completa recibida si el peer aporta nombres reales.
+  5. **Telemetría y marcas temporales desde peers:** `update_from_peer_item` hidrata también `battery_level`, `voltage` (descartando valores centinela `<= 0` como `-0.001` en nodos sin sensor ADC/INA), `channel_utilization`, `air_util_tx`, `uptime_seconds` y `public_key_fp` (huella SHA-256 truncada desde `public_key` en base64), admitiendo tanto claves planas `snake_case` de PotatoMesh `GET /api/nodes` como estructuras anidadas `camelCase` (`user`, `deviceMetrics`), y actualizando `metrics_at` y `battery_at` únicamente cuando llegan métricas reales (sin pisar `metrics_at` en paquetes `nodeinfo` ni retroceder `last_seen` / `last_position_at` ante lecturas históricas con `position_time` anterior). Al arrancar, la precarga desde `SELECT * FROM node` hidrata el 100 % de los atributos de `NodeRecord` en memoria.
 
 
 ### Registro de gateways
@@ -134,4 +135,4 @@ Al recibir nodos desde instancias federadas (`snm/v1/peer/<peer_id>/nodes`, emit
 - **Dado** un nodo que pasa de Cádiz a Málaga, **cuando** llega la nueva posición, **entonces** los paquetes siguientes se guardan con `province = ES-MA` y los anteriores no cambian.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-16
+> Creado: 2026-10-07 · Última revisión: 2027-01-02

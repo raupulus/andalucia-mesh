@@ -35,10 +35,10 @@ Un destino es un chat `group`, `supergroup` o `channel` (`destino.clase`); `plat
 | `restricted` con `can_send_messages: true` | Alta o reactivación | — |
 | `left` o `kicked` | Baja `expulsado`; pendientes → `caducado` | Ídem |
 
-- **Reactivación:** `activo = true`, filtros a `NULL` (vuelven los de por defecto, como promete la página), `motivo_baja`, `baja_en` y `fallando_desde` a `NULL`, `alta_en = now()`.
-- **Alta perdida:** un comando desde un grupo o canal sin fila `destino` (el bot estuvo parado más de 24 h) crea el destino antes de responder.
-- **Destino inactivo:** `/settings` responde `Este chat no recibe alertas desde el 02/10/2026 (fallos de envío). Para reactivarlo, quita el bot y vuelve a añadirlo.` (motivo `fallos` o `sin_permiso`).
-- **Migración a supergrupo:** mensaje de servicio con `migrate_to_chat_id` o error `TelegramMigrateToChat` → `plataforma_id` = id nuevo, `clase = supergroup`, y se reintenta el envío al momento. Si ya existe una fila con el id nuevo (alta perdida), se conserva la antigua con sus filtros y se borra la nueva. Los mensajes anteriores tienen otro `chat_envio_id`: sus respuestas salen sin hilo.
+- **Reactivación (`my_chat_member`):** cuando el bot reingresa tras haber sido expulsado (`expulsado` o `chat_inexistente`), `activo = true`, filtros a `NULL` (vuelven los de por defecto, como promete la página), `motivo_baja`, `baja_en` y `fallando_desde` a `NULL`, `alta_en = now()`. Si el chat estaba pausado manualmente por un administrador (`motivo_baja = 'pausado_usuario'`), un simple cambio de rol del bot dentro del grupo no levanta la pausa.
+- **Alta perdida (`registrar_destino_si_falta`):** un comando desde un grupo o canal sin fila `destino` (el bot estuvo parado más de 24 h) crea el destino antes de responder, pero si la fila ya existía con `activo = false` (p. ej. pausado con `/pause` o desactivado por `fallos`/`sin_permiso`), **nunca** sobreescribe `activo = true`: solo `/resume` de un administrador reactiva un chat pausado.
+- **Destino inactivo:** `/settings` responde el bloque de pausa (`Estado: ⏸️ Silenciado / Pausado por un administrador`) si fue silenciado con `/pause`, o `Este chat no recibe alertas desde el 02/10/2026 (fallos). Para reactivarlo, quita el bot y vuelve a añadirlo.` para otros motivos de baja.
+- **Migración a supergrupo:** mensaje de servicio con `migrate_to_chat_id` o excepción `TelegramMigrateToChat` / `parameters.migrate_to_chat_id` → fusiona de forma transaccional cualquier fila reciente creada por alta perdida con el id nuevo, conserva la fila original con sus filtros e historial, actualiza `plataforma_id` = id nuevo, `clase = supergroup` y `chat_envio_id` en envíos pendientes/agrupados. Los mensajes enviados antes de la migración conservan su antiguo `chat_envio_id`, por lo que sus respuestas posteriores salen sin hilo.
 - **Saludo** (solo grupos, no se guarda en `envio`):
 
 ```
@@ -54,7 +54,7 @@ Los administradores pueden cambiarlos con /levels y /types. Ayuda: /help
 - En privado, `/levels`, `/types`, `/settings`, `/pause`, `/resume`, `/disableExterior`, `/enableExterior` y `/exterior` responden `Este comando solo funciona en grupos y canales.`
 - **Canales:** la respuesta a `/levels`, `/types`, `/settings`, `/pause`, `/resume`, `/disableExterior`, `/enableExterior` y `/exterior` se publica y, a los `TELEGRAM_BORRAR_COMANDOS_CANAL_S`, el bot borra el comando y su respuesta (`deleteMessage`; sin permiso de borrar, se quedan). `/status`, `/battery`, `/routers` y `/help` quedan publicados.
 - **Temas:** en supergrupos con temas la respuesta va al mismo `message_thread_id`; las alertas van al tema General (`README.md` §2).
-- Respuestas en texto plano (sin `parse_mode`), previsualización de enlaces desactivada, troceadas por líneas a 4.000 caracteres (máximo 3 mensajes, regla de `README.md` §4.4). Límite de un comando cada 5 s por chat: el resto se ignora.
+- Respuestas en texto plano (sin `parse_mode`), previsualización de enlaces desactivada, troceadas por líneas a 4.000 caracteres (máximo 3 mensajes, regla de `README.md` §4.4). Tanto en grupos como en canales (`channel_post`), los comandos con antigüedad superior a `TELEGRAM_COMANDO_MAX_EDAD_S` tras una reconexión se descartan sin responder. El límite anti-spam de 1 comando cada 5 s por chat aplica exclusivamente a consultas de lectura (`/status`, `/battery`, `/routers`, `/settings`, `/help` y consulta de filtros sin argumentos), sin bloquear jamás órdenes administrativas como `/pause`, `/resume` o cambio de filtros.
 - **Comandos de routers (`/battery` y `/routers`):** agrupan los nodos por provincia andaluza en orden alfabético y excluyen rigurosamente cualquier nodo exterior a Andalucía. `/battery` incluye resumen superior por estado de salud y ordena de menor a mayor carga de batería dentro de cada provincia; `/routers` presenta métricas de canal y transmisión (`chutil`, `tx`) y estado de batería mediante viñetas estructuradas.
 - **Privacidad:** con el modo privacidad, en grupos solo llegan comandos y respuestas al bot. Si alguien lo hace administrador de un grupo, o en canales, Telegram entrega **todos** los mensajes: todo lo que no es un comando del bot se descarta en memoria, sin registrarlo ni guardarlo. Nunca se registra el texto de un mensaje, ni `from.id`, ni nombres.
 
@@ -165,4 +165,4 @@ Descripción (`setMyDescription`): `Avisos de los problemas de la malla de ${PRO
 9. **Privacidad.** Dado el bot administrador de un canal, cuando se publican 10 mensajes normales, entonces no se escribe nada en la base ni en el registro (salvo, en `DEBUG`, "actualización descartada" sin contenido).
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-12-29
+> Creado: 2026-10-07 · Última revisión: 2027-01-02

@@ -144,8 +144,18 @@ class StatsApiController extends Controller
         $sort = (string) $request->query('sort', 'battery_asc');
 
         $res = $this->routers->obtenerResultado($province ? (string) $province : null, $sort);
+        $payload = $res->aRespuesta();
 
-        return response()->json($res->aRespuesta(), 200, [
+        // RN-05: La API general pública nunca expone coordenadas GPS exactas (solo provincia)
+        if (isset($payload['items']) && is_array($payload['items'])) {
+            $payload['items'] = array_map(static function (array $item): array {
+                unset($item['latitude'], $item['longitude']);
+
+                return $item;
+            }, $payload['items']);
+        }
+
+        return response()->json($payload, 200, [
             'Cache-Control' => 'public, max-age='.($res->stale ? 15 : $res->ttl),
             'X-Cache' => $res->xCache,
         ]);

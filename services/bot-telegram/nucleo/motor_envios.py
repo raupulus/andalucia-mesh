@@ -158,7 +158,7 @@ class MotorEnvios:
             async with conn.cursor() as cur:
                 await cur.execute(
                     """
-                    SELECT id, riesgo, transicion, inicia_hilo
+                    SELECT id, riesgo, transicion, inicia_hilo, estado
                     FROM envio
                     WHERE destino_id = %s AND alerta_id = %s
                     ORDER BY id DESC
@@ -168,9 +168,18 @@ class MotorEnvios:
                 )
                 ultimo_envio = await cur.fetchone()
 
-            tiene_hilo = ultimo_envio is not None
-            riesgo_previo = ultimo_envio[1] if ultimo_envio else None
-            transicion_previa = ultimo_envio[2] if ultimo_envio else None
+            estado_previo = ultimo_envio[4] if ultimo_envio else None
+            # Las alertas agrupadas en un resumen anti-ráfaga no emiten después mensajes sueltos de cambio ni resolución
+            if estado_previo == "agrupado":
+                if transicion in ("actualizada", "resuelta"):
+                    continue
+                tiene_hilo = False
+                riesgo_previo = None
+                transicion_previa = None
+            else:
+                tiene_hilo = ultimo_envio is not None
+                riesgo_previo = ultimo_envio[1] if ultimo_envio else None
+                transicion_previa = ultimo_envio[2] if ultimo_envio else None
 
             # Tabla de decisión según UT-08.5 y §4.6
             debe_enviar = False
@@ -221,7 +230,7 @@ class MotorEnvios:
                     total_aperturas = fila_cnt[0] if fila_cnt else 0
 
                 if total_aperturas >= self.config.bot_agrupar_umbral:
-                    # Encolar como agrupado
+                    # Encolar como agrupado; sale 2 min después de la primera acumulada pendiente de resumir
                     aviso_neutro = formatear_aviso_neutro(
                         datos_transicion,
                         self.catalogo,
@@ -232,7 +241,24 @@ class MotorEnvios:
                     )
                     contenido_json = self.adaptador.serializar_contenido(aviso_neutro)
 
-                    prog_para = datetime.now(UTC) + timedelta(seconds=self.config.bot_agrupar_ventana_s)
+                    async with conn.cursor() as cur:
+                        await cur.execute(
+                            """
+                            SELECT min(programado_para)
+                            FROM envio
+                            WHERE destino_id = %s
+                              AND regla = %s
+                              AND estado = 'agrupado'
+                              AND resumen_id IS NULL
+                            """,
+                            (dest_id, regla),
+                        )
+                        fila_prog = await cur.fetchone()
+                        prog_existente = fila_prog[0] if fila_prog and fila_prog[0] else None
+
+                    prog_para = prog_existente or (
+                        datetime.now(UTC) + timedelta(seconds=self.config.bot_agrupar_ventana_s)
+                    )
                     async with conn.cursor() as cur:
                         await cur.execute(
                             """
@@ -332,7 +358,13 @@ class MotorEnvios:
             async with conn.cursor() as cur:
                 await cur.execute(
                     """
-                    SELECT destino_id, chat_envio_id, regla, count(*), array_agg(etiqueta)
+                    SELECT destino_id,
+                           chat_envio_id,
+                           regla,
+                           array_agg(id ORDER BY id ASC),
+                           array_agg(etiqueta ORDER BY id ASC),
+                           array_agg(riesgo ORDER BY id ASC),
+                           array_agg(tipo ORDER BY id ASC)
                     FROM envio
                     WHERE estado = 'agrupado' AND resumen_id IS NULL AND programado_para <= %s
                     GROUP BY destino_id, chat_envio_id, regla
@@ -341,13 +373,32 @@ class MotorEnvios:
                 )
                 grupos = await cur.fetchall()
 
-            for dest_id, plat_id, regla, cant, etiquetas in grupos:
+            for dest_id, plat_id, regla, ids_lote, etiquetas, riesgos_lote, tipos_lote in grupos:
+                lista_ids = [int(i) for i in ids_lote]
+                lista_etiquetas = [str(e) for e in etiquetas]
+                lista_riesgos = [str(r).lower() for r in riesgos_lote if r]
+                lista_tipos = [str(t).lower() for t in tipos_lote if t]
+
+                riesgo_max = (
+                    max(
+                        lista_riesgos,
+                        key=lambda r: self.catalogo.orden_riesgo(r) if self.catalogo.orden_riesgo(r) < 999 else -1,
+                    )
+                    if lista_riesgos
+                    else "alto"
+                )
+                tipo_resumen = (
+                    "infraestructura"
+                    if "infraestructura" in lista_tipos or not lista_tipos
+                    else lista_tipos[0]
+                )
+
                 regla_nom = self.catalogo.nombre_regla(regla)
                 aviso_resumen = formatear_resumen_neutro(
                     regla_id=regla,
                     regla_nombre=regla_nom,
-                    etiquetas=list(etiquetas),
-                    riesgo_maximo="alto",
+                    etiquetas=lista_etiquetas,
+                    riesgo_maximo=riesgo_max,
                     dominio_proyecto=self.config.project_domain,
                 )
                 contenido_json = self.adaptador.serializar_contenido(aviso_resumen)
@@ -360,7 +411,7 @@ class MotorEnvios:
                                 destino_id, chat_envio_id, transicion, regla, riesgo, tipo,
                                 etiqueta, estado, programado_para, contenido
                             ) VALUES (
-                                %s, %s, 'resumen', %s, 'alto', 'infraestructura',
+                                %s, %s, 'resumen', %s, %s, %s,
                                 %s, 'pendiente', now(), %s
                             ) RETURNING id
                             """,
@@ -368,21 +419,23 @@ class MotorEnvios:
                             dest_id,
                             plat_id,
                             regla,
-                            f"{cant} nodos",
+                            riesgo_max,
+                            tipo_resumen,
+                            f"{len(lista_ids)} nodos",
                             json.dumps(contenido_json),
                         ),
                     )
                     fila_res = await cur.fetchone()
                     resumen_id = fila_res[0] if fila_res else None
 
-                    # Vincular las filas agrupadas al resumen
+                    # Vincular únicamente las filas agrupadas vencidas que forman parte de este lote
                     await cur.execute(
                         """
                             UPDATE envio
                             SET resumen_id = %s
-                            WHERE destino_id = %s AND regla = %s AND estado = 'agrupado' AND resumen_id IS NULL
+                            WHERE id = ANY(%s)
                             """,
-                        (resumen_id, dest_id, regla),
+                        (resumen_id, lista_ids),
                     )
 
     async def _despachar_pendientes(self) -> int:
@@ -626,13 +679,46 @@ class MotorEnvios:
             )
 
     async def _migrar_destino(self, destino_id: int, nuevo_id: int) -> None:
-        """Actualiza el identificador de plataforma de un grupo migrado a supergrupo."""
+        """Actualiza el identificador de plataforma de un grupo migrado a supergrupo evitando colisiones UNIQUE."""
         async with self.gestor_base.conexion() as conn, conn.transaction(), conn.cursor() as cur:
+            # Si ya existía una fila creada por alta perdida con nuevo_id, conservar la original con sus filtros
+            await cur.execute(
+                "SELECT id FROM destino WHERE plataforma_id = %s AND id != %s",
+                (nuevo_id, destino_id),
+            )
+            duplicado = await cur.fetchone()
+            if duplicado:
+                dup_id = int(duplicado[0])
+                await cur.execute(
+                    """
+                    UPDATE envio
+                    SET destino_id = %s
+                    WHERE destino_id = %s
+                      AND (
+                        transicion_id IS NULL
+                        OR NOT EXISTS (
+                            SELECT 1 FROM envio e2
+                            WHERE e2.destino_id = %s AND e2.transicion_id = envio.transicion_id
+                        )
+                      )
+                    """,
+                    (destino_id, dup_id, destino_id),
+                )
+                await cur.execute("DELETE FROM destino WHERE id = %s", (dup_id,))
+
             await cur.execute(
                 """
-                        UPDATE destino
-                        SET plataforma_id = %s, clase = 'supergroup', actualizado_en = now()
-                        WHERE id = %s
-                        """,
+                UPDATE destino
+                SET plataforma_id = %s, clase = 'supergroup', actualizado_en = now()
+                WHERE id = %s
+                """,
+                (nuevo_id, destino_id),
+            )
+            await cur.execute(
+                """
+                UPDATE envio
+                SET chat_envio_id = %s
+                WHERE destino_id = %s AND estado IN ('pendiente', 'agrupado')
+                """,
                 (nuevo_id, destino_id),
             )

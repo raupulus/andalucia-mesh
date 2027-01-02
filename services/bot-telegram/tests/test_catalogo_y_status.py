@@ -122,9 +122,10 @@ async def test_status_respeta_umbrales_y_niveles_dinamicos_del_portal() -> None:
                 {"code": "ES-CA", "avg": 28.0},
                 # Con 20/40 fijos sería verde (15 %), pero con chutil_low_pct=10 es naranja
                 {"code": "ES-SE", "avg": 15.0},
-                # Con level explícito del portal se respeta directamente
+                # Con level explícito del portal ('green' y el canónico 'nodata') se respeta directamente
                 {"code": "ES-MA", "avg": 8.5, "level": "green"},
-                {"code": "ES-H", "avg": None, "level": "none"},
+                {"code": "ES-H", "avg": None, "level": "nodata"},
+                {"code": "ES-JA", "avg": 12.0, "level": "nodata"},
             ],
         },
         "alerts_open": {
@@ -144,4 +145,5 @@ async def test_status_respeta_umbrales_y_niveles_dinamicos_del_portal() -> None:
     assert "🟠 Sevilla 15,0 %" in texto
     assert "🟢 Málaga 8,5 %" in texto
     assert "⚪ Huelva sin datos" in texto
+    assert "⚪ Jaén sin datos" in texto
     assert "https://mesh.example.org" in texto

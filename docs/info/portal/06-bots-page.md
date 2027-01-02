@@ -13,7 +13,7 @@ Que una persona sin experiencia añada el bot a un grupo de Telegram o a un cana
 1. **Qué son.** Avisos de los problemas de la malla detectados por el sistema de alertas, con riesgo (`bajo`, `medio`, `alto`) y tipo (`infraestructura`, `clientes`). Nombres y descripciones de riesgos y tipos desde `GET /api/v1/alerts/catalog` (no escritos a mano).
 2. **Bot de Telegram.** Botón secundario a `https://t.me/{TELEGRAM_BOT_USERNAME}`; añadir a un grupo, a un canal (como administrador con permiso de publicar), usarlo en privado (solo consultas, sin alertas), quitarlo. Pasos de `../bots-webhooks/01-bot-telegram.md`.
 3. **Bot de Discord.** Estado "Próximamente" mientras concluye la integración y homologación oficial. Botón secundario deshabilitado en fase de desarrollo. Pasos y funcionamiento previstos de `../bots-webhooks/02-bot-discord.md`.
-4. **Comandos.** Tabla común: `/status`, `/battery [provincia]`, `/routers [provincia]`, `/levels`, `/types`, `/settings`, `/help` (+ `/subscribe`, `/unsubscribe` solo en Discord), quién puede usarlos (administradores para los que cambian filtros) y un ejemplo de respuesta de cada uno.
+4. **Comandos.** Tabla común: `/status`, `/battery [provincia]`, `/routers [provincia]`, `/levels`, `/types`, `/exterior [on|off]` (`/disableExterior`, `/enableExterior`), `/pause`, `/resume`, `/settings`, `/help` (+ `/subscribe`, `/unsubscribe` solo en Discord), quién puede usarlos (administradores para los que cambian filtros o pausan avisos) y un ejemplo de respuesta de cada uno alineado con el formato real (`CORTO (!id)` en routers y baterías).
 5. **Filtros por defecto** al añadirlo: riesgos `{BOT_RIESGOS_DEFECTO}` (`alto`) y tipos `{BOT_TIPOS_DEFECTO}` (`infraestructura`); cómo cambiarlos con `/levels` y `/types`.
 6. **Así es un aviso.** Ejemplo destacado con el formato real de `../bots-webhooks/README.md` §4.3 en tarjeta resaltada de previsualización con chips de severidad y desglose de características (hilos, privacidad, anti-ráfagas).
 7. **Webhooks.** Qué se envía, cómo verificar la firma y cómo pedir el alta (correo a `PROJECT_CONTACT`); detalle técnico en `/api` (`../bots-webhooks/03-webhooks.md`).
@@ -47,4 +47,4 @@ Que una persona sin experiencia añada el bot a un grupo de Telegram o a un cana
 4. **Dado** la página, **cuando** se inspeccionan imágenes y peticiones, **entonces** no hay logos ni recursos de Telegram o Discord.
 
 ---
-> Creado: 2026-10-07 · Última revisión: 2026-10-08
+> Creado: 2026-10-07 · Última revisión: 2027-01-02

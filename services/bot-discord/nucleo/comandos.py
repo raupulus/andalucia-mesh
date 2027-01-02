@@ -9,7 +9,13 @@ from nucleo.api_portal import ClientePortal
 from nucleo.base import GestorBase
 from nucleo.catalogo import GestorCatalogo
 from nucleo.config import ConfiguracionBots
-from nucleo.formato import PROVINCIAS, PROVINCIAS_ANDALUCIA, formatear_fecha_hora, obtener_nombre_provincia
+from nucleo.formato import (
+    PROVINCIAS,
+    PROVINCIAS_ANDALUCIA,
+    formatear_fecha_hora,
+    normalizar_codigo_provincia,
+    obtener_nombre_provincia,
+)
 
 ROLES_ROUTER: frozenset[str] = frozenset({"ROUTER", "ROUTER_LATE", "REPEATER"})
 
@@ -31,11 +37,15 @@ MAPA_PROVINCIAS_ALIAS: dict[str, str] = {
     "gr": "ES-GR",
     "huelva": "ES-H",
     "es-h": "ES-H",
+    "es-hu": "ES-H",
     "h": "ES-H",
+    "hu": "ES-H",
     "jaen": "ES-J",
     "jaén": "ES-J",
     "es-j": "ES-J",
+    "es-ja": "ES-J",
     "j": "ES-J",
+    "ja": "ES-J",
     "malaga": "ES-MA",
     "málaga": "ES-MA",
     "es-ma": "ES-MA",
@@ -48,10 +58,23 @@ MAPA_PROVINCIAS_ALIAS: dict[str, str] = {
 
 
 def formatear_decimal(valor: float | int | None) -> str:
-    """Formatea números con coma decimal en español."""
+    """Formatea números con coma decimal (1 decimal) en español."""
     if valor is None:
         return "—"
     return f"{valor:.1f}".replace(".", ",")
+
+
+def formatear_voltaje(valor: float | int | None) -> str | None:
+    """Formatea tensiones de batería con 2 decimales y descarta centinelas <= 0."""
+    if valor is None:
+        return None
+    try:
+        val_f = float(valor)
+    except (ValueError, TypeError):
+        return None
+    if val_f <= 0.0:
+        return None
+    return f"{val_f:.2f}".replace(".", ",")
 
 
 def formatear_entero(valor: int | None) -> str:
@@ -150,7 +173,7 @@ class GestorComandos:
 
         prov_items: list[tuple[str, float | None, str | None]] = []
         for p in provincias_raw:
-            c = p.get("code")
+            c = normalizar_codigo_provincia(p.get("code"))
             val = p.get("avg")
             lvl = p.get("level")
             if c:
@@ -161,11 +184,11 @@ class GestorComandos:
         trozos_prov: list[str] = []
         for c, val, lvl in prov_items:
             nom = PROVINCIAS.get(c, c)
-            if val is None or lvl == "none":
+            if val is None or lvl in ("none", "nodata"):
                 trozos_prov.append(f"⚪ {nom} sin datos")
-            elif lvl == "green" or (lvl is None and val <= corte_bajo):
+            elif lvl == "green" or (lvl not in ("orange", "red") and val <= corte_bajo):
                 trozos_prov.append(f"🟢 {nom} {formatear_decimal(val)} %")
-            elif lvl == "orange" or (lvl is None and val < corte_alto):
+            elif lvl == "orange" or (lvl != "red" and val < corte_alto):
                 trozos_prov.append(f"🟠 {nom} {formatear_decimal(val)} %")
             else:
                 trozos_prov.append(f"🔴 {nom} {formatear_decimal(val)} %")
@@ -203,13 +226,49 @@ class GestorComandos:
         """Normaliza los campos de batería admitiendo tanto formato anidado como plano (/api/v1/routers)."""
         bat_raw = it.get("battery")
         if isinstance(bat_raw, dict):
-            return bat_raw
+            lvl = bat_raw.get("level")
+            powered = bool(bat_raw.get("powered", False))
+            with contextlib.suppress(ValueError, TypeError):
+                if lvl is not None and float(lvl) > 100.0:
+                    powered = True
+                    lvl = None
+            return {
+                "level": None if powered else lvl,
+                "voltage": bat_raw.get("voltage"),
+                "powered": powered,
+                "at": bat_raw.get("at"),
+            }
+
+        lvl_plano = it.get("battery_level")
+        powered_plano = bool(it.get("powered", False))
+        with contextlib.suppress(ValueError, TypeError):
+            if lvl_plano is not None and float(lvl_plano) > 100.0:
+                powered_plano = True
+                lvl_plano = None
+
         return {
-            "level": it.get("battery_level"),
+            "level": None if powered_plano else lvl_plano,
             "voltage": it.get("voltage"),
-            "powered": it.get("powered"),
+            "powered": powered_plano,
             "at": it.get("battery_at"),
         }
+
+    @staticmethod
+    def _etiqueta_router(it: dict[str, Any]) -> str:
+        """Devuelve la etiqueta visible combinando nombre corto e identificador ('CORTO (!id)')."""
+        nodo_id = str(it.get("id") or "").strip()
+        corto_raw = it.get("short") if it.get("short") is not None else it.get("short_name")
+        corto = str(corto_raw).strip() if corto_raw is not None else ""
+        if corto and nodo_id and corto.lower() != nodo_id.lower():
+            return f"{corto} ({nodo_id})"
+        return corto or nodo_id or "—"
+
+    @staticmethod
+    def _clave_nombre_router(it: dict[str, Any]) -> str:
+        """Clave de ordenación alfabética por nombre corto o identificador."""
+        corto_raw = it.get("short") if it.get("short") is not None else it.get("short_name")
+        corto = str(corto_raw).strip() if corto_raw is not None else ""
+        return (corto or str(it.get("id") or "")).lower()
 
     @staticmethod
     def _umbrales_bateria_routers(datos: dict[str, Any]) -> tuple[float, float]:
@@ -243,7 +302,7 @@ class GestorComandos:
             i
             for i in datos.get("items", [])
             if (not i.get("role") or str(i.get("role")).upper() in ROLES_ROUTER)
-            and (i.get("province") or "").upper() in PROVINCIAS_ANDALUCIA
+            and (normalizar_codigo_provincia(i.get("province")) or "") in PROVINCIAS_ANDALUCIA
         ]
         if not items:
             if cod_prov:
@@ -300,10 +359,10 @@ class GestorComandos:
         if trozos_resumen:
             lineas.append(" · ".join(trozos_resumen))
 
-        # Agrupar por provincia
+        # Agrupar por provincia normalizada
         por_provincia: dict[str, list[dict[str, Any]]] = {}
         for it in items:
-            p = (it.get("province") or "").upper()
+            p = normalizar_codigo_provincia(it.get("province")) or ""
             por_provincia.setdefault(p, []).append(it)
 
         # Ordenar provincias alfabéticamente por su nombre visible
@@ -314,7 +373,7 @@ class GestorComandos:
 
         def clave_orden_bateria(nodo: dict[str, Any]) -> tuple[int, int, str]:
             bat = self._extraer_bateria_router(nodo)
-            nom = str(nodo.get("short") or nodo.get("short_name") or nodo.get("id") or "").lower()
+            nom = self._clave_nombre_router(nodo)
             if bat.get("powered"):
                 return (1, 0, nom)
             if bat.get("level") is not None:
@@ -334,20 +393,17 @@ class GestorComandos:
             lineas.append(f"📍 {p_nom} ({len(grupo)})")
 
             for it in grupo:
-                nom = it.get("short") or it.get("short_name") or it.get("id")
+                etiqueta = self._etiqueta_router(it)
                 bat = self._extraer_bateria_router(it)
                 powered = bool(bat.get("powered", False))
                 nivel_raw = bat.get("level")
-                voltaje_raw = bat.get("voltage")
+                voltaje_txt = formatear_voltaje(bat.get("voltage"))
                 at_str = bat.get("at") or it.get("last_seen")
                 relativo = formatear_relativo_reciente(at_str, self.config.tz)
 
                 if powered:
-                    txt_lvl = ""
-                    if nivel_raw is not None:
-                        with contextlib.suppress(ValueError, TypeError):
-                            txt_lvl = f" ({int(round(float(nivel_raw)))} %)"
-                    lineas.append(f"• 🔌 {nom} · Alimentado{txt_lvl} · {relativo}")
+                    txt_v_red = f" ({voltaje_txt} V)" if voltaje_txt else ""
+                    lineas.append(f"• 🔌 {etiqueta} · Alimentado{txt_v_red} · {relativo}")
                 elif nivel_raw is not None:
                     try:
                         nivel = int(round(float(nivel_raw)))
@@ -360,14 +416,10 @@ class GestorComandos:
                     else:
                         icono = "🟢"
 
-                    txt_v = ""
-                    if voltaje_raw is not None:
-                        with contextlib.suppress(ValueError, TypeError):
-                            txt_v = f" ({formatear_decimal(float(voltaje_raw))} V)"
-
-                    lineas.append(f"• {icono} {nom} · {nivel} %{txt_v} · {relativo}")
+                    txt_v = f" ({voltaje_txt} V)" if voltaje_txt else ""
+                    lineas.append(f"• {icono} {etiqueta} · {nivel} %{txt_v} · {relativo}")
                 else:
-                    lineas.append(f"• ⚪ {nom} · Sin telemetría · {relativo}")
+                    lineas.append(f"• ⚪ {etiqueta} · Sin telemetría · {relativo}")
 
         return "\n".join(lineas)
 
@@ -390,7 +442,7 @@ class GestorComandos:
             i
             for i in datos.get("items", [])
             if (not i.get("role") or str(i.get("role")).upper() in ROLES_ROUTER)
-            and (i.get("province") or "").upper() in PROVINCIAS_ANDALUCIA
+            and (normalizar_codigo_provincia(i.get("province")) or "") in PROVINCIAS_ANDALUCIA
         ]
         if not items:
             if cod_prov:
@@ -407,10 +459,10 @@ class GestorComandos:
 
         lineas: list[str] = [titulo]
 
-        # Agrupar por provincia en orden alfabético
+        # Agrupar por provincia normalizada en orden alfabético
         por_provincia: dict[str, list[dict[str, Any]]] = {}
         for it in items:
-            p = (it.get("province") or "").upper()
+            p = normalizar_codigo_provincia(it.get("province")) or ""
             por_provincia.setdefault(p, []).append(it)
 
         # Ordenar provincias alfabéticamente por su nombre visible
@@ -422,14 +474,14 @@ class GestorComandos:
         for p_cod in provincias_ordenadas:
             p_nom = obtener_nombre_provincia(p_cod) or p_cod
             grupo = por_provincia[p_cod]
-            # Ordenar por nombre corto
-            grupo.sort(key=lambda x: str(x.get("short") or x.get("short_name") or x.get("id")).lower())
+            # Ordenar por nombre corto o id
+            grupo.sort(key=self._clave_nombre_router)
 
             lineas.append("")
             lineas.append(f"📍 {p_nom} ({len(grupo)})")
 
             for it in grupo:
-                nom = it.get("short") or it.get("short_name") or it.get("id")
+                etiqueta = self._etiqueta_router(it)
                 bat = self._extraer_bateria_router(it)
                 if bat.get("powered"):
                     bat_txt = "🔌 Red"
@@ -449,7 +501,7 @@ class GestorComandos:
                 tx_txt = f"⬆️ tx {formatear_decimal(tx)} %" if tx is not None else "⬆️ tx —"
                 rel = formatear_relativo_reciente(it.get("last_seen"), self.config.tz)
 
-                lineas.append(f"• {nom} · {bat_txt} · {ch_txt} · {tx_txt} · {rel}")
+                lineas.append(f"• {etiqueta} · {bat_txt} · {ch_txt} · {tx_txt} · {rel}")
 
         return "\n".join(lineas)
 
@@ -762,7 +814,8 @@ class GestorComandos:
                         "Estado: ⏸️ Silenciado / Pausado por un administrador.\n\n"
                         "Para volver a recibir alertas de la red, usa /resume (o /activar)."
                     )
-                baja_txt = alta_en.strftime("%d/%m/%Y") if alta_en else "desconocido"
+                fecha_baja_ref = baja_en or alta_en
+                baja_txt = fecha_baja_ref.astimezone(self.tz).strftime("%d/%m/%Y") if fecha_baja_ref else "desconocido"
                 motivo = motivo_baja or "desactivado"
                 return (
                     f"Este chat no recibe alertas desde el {baja_txt} ({motivo}). "
@@ -794,10 +847,13 @@ class GestorComandos:
             def_ext = "✅ Permitidos (por defecto)" if self.config.bot_exterior_defecto else "❌ Solo Andalucía (por defecto)"
             exterior_txt = def_ext
 
-        alta_txt = alta_en.strftime("%d/%m/%Y") if alta_en else "desconocida"
+        alta_txt = alta_en.astimezone(self.tz).strftime("%d/%m/%Y") if alta_en else "desconocida"
 
         if ultimo_enviado_at:
-            ult_txt = f"hoy {formatear_fecha_hora(ultimo_enviado_at, self.config.tz)}"
+            ult_local = ultimo_enviado_at.astimezone(self.tz)
+            es_hoy = ult_local.date() == datetime.now(self.tz).date()
+            hora_fmt = formatear_fecha_hora(ultimo_enviado_at, self.config.tz)
+            ult_txt = f"hoy {hora_fmt}" if es_hoy else hora_fmt
         else:
             ult_txt = "ninguno todavía"
 
@@ -839,7 +895,11 @@ class GestorComandos:
         )
 
     @staticmethod
-    def partir_en_mensajes(texto: str, max_caracteres: int = 4000) -> list[str]:
+    def partir_en_mensajes(
+        texto: str,
+        max_caracteres: int = 4000,
+        comando_sugerido: str = "routers",
+    ) -> list[str]:
         """Trocea respuestas largas por líneas respetando un máximo de 3 mensajes."""
         if len(texto) <= max_caracteres:
             return [texto]
@@ -849,6 +909,7 @@ class GestorComandos:
         actual: list[str] = []
         longitud_actual = 0
         routers_omitidos = 0
+        cmd_limpio = comando_sugerido.lstrip("/") or "routers"
 
         for idx, linea in enumerate(lineas):
             linea_len = len(linea) + 1  # considerando el salto de línea
@@ -859,19 +920,21 @@ class GestorComandos:
                     longitud_actual = linea_len
                 else:
                     # En el tercer mensaje, acumular hasta donde quepa y truncar
-                    aviso_final = "… y el resto. Usa /routers <provincia>."
-                    if longitud_actual + linea_len + len(aviso_final) + 2 <= max_caracteres:
+                    aviso_reserva = f"… y 999 routers más. Usa /{cmd_limpio} <provincia>."
+                    if longitud_actual + linea_len + len(aviso_reserva) + 2 <= max_caracteres:
                         actual.append(linea)
                         longitud_actual += linea_len
                     else:
-                        routers_omitidos = len(lineas) - idx
+                        restantes = lineas[idx:]
+                        conteo_vinetas = sum(1 for ln in restantes if ln.lstrip().startswith("•"))
+                        routers_omitidos = conteo_vinetas if conteo_vinetas > 0 else sum(1 for ln in restantes if ln.strip())
                         break
             else:
                 actual.append(linea)
                 longitud_actual += linea_len
 
         if routers_omitidos > 0:
-            actual.append(f"… y {routers_omitidos} routers más. Usa /routers <provincia>.")
+            actual.append(f"… y {routers_omitidos} routers más. Usa /{cmd_limpio} <provincia>.")
 
         if actual:
             mensajes.append("\n".join(actual))

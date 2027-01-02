@@ -24,6 +24,15 @@ from nucleo.comandos import GestorComandos
 
 logger = logging.getLogger("bot_telegram.manejadores")
 
+COMANDOS_CONSULTA_PURA = {
+    "status",
+    "battery",
+    "routers",
+    "settings",
+    "help",
+    "start",
+}
+
 COMANDOS_VALIDOS = {
     "status",
     "battery",
@@ -80,25 +89,147 @@ class ManejadoresTelegram:
         self.router.channel_post.register(self.manejar_channel_post)
 
     async def asegurar_destino_existe(self, chat_id: int, clase: str) -> int:
-        """Asegura que el chat o canal esté registrado como destino en la base de datos."""
+        """Activa o reactiva un destino cuando el bot entra o recupera permisos en el chat (my_chat_member).
+
+        Si el destino estaba dado de baja por expulsión o inexistencia, restablece los filtros a NULL
+        (valores por defecto) y renueva alta_en conforme a 01-bot-telegram.md. Si el chat estaba
+        pausado manualmente por un administrador ('pausado_usuario'), respeta la pausa salvo reingreso.
+        """
+        async with self.gestor_base.conexion() as conn, conn.transaction(), conn.cursor() as cur:
+            await cur.execute(
+                "SELECT id, activo, motivo_baja FROM destino WHERE plataforma_id = %s",
+                (chat_id,),
+            )
+            existente = await cur.fetchone()
+            if not existente:
+                await cur.execute(
+                    """
+                    INSERT INTO destino (plataforma_id, clase, activo, alta_en, actualizado_en)
+                    VALUES (%s, %s, true, now(), now())
+                    RETURNING id
+                    """,
+                    (chat_id, clase),
+                )
+                fila = await cur.fetchone()
+                return int(fila[0]) if fila else 0
+
+            dest_id, activo, motivo_baja = int(existente[0]), bool(existente[1]), existente[2]
+            if not activo and motivo_baja == "pausado_usuario":
+                # Respetar pausa explícita del administrador ante simples cambios de rol en el grupo
+                await cur.execute(
+                    "UPDATE destino SET clase = %s, actualizado_en = now() WHERE id = %s",
+                    (clase, dest_id),
+                )
+                return dest_id
+
+            if not activo and motivo_baja in ("expulsado", "chat_inexistente"):
+                # Reingreso tras expulsión: filtros a NULL (por defecto) y nueva fecha de alta
+                await cur.execute(
+                    """
+                    UPDATE destino
+                    SET activo = true,
+                        clase = %s,
+                        riesgos = NULL,
+                        tipos = NULL,
+                        incluir_exterior = NULL,
+                        motivo_baja = NULL,
+                        baja_en = NULL,
+                        fallando_desde = NULL,
+                        alta_en = now(),
+                        actualizado_en = now()
+                    WHERE id = %s
+                    """,
+                    (clase, dest_id),
+                )
+                return dest_id
+
+            await cur.execute(
+                """
+                UPDATE destino
+                SET activo = true,
+                    clase = %s,
+                    motivo_baja = NULL,
+                    baja_en = NULL,
+                    fallando_desde = NULL,
+                    actualizado_en = now()
+                WHERE id = %s
+                """,
+                (clase, dest_id),
+            )
+            return dest_id
+
+    async def registrar_destino_si_falta(self, chat_id: int, clase: str) -> None:
+        """Registra un grupo o canal por alta perdida sin reactivar destinos pausados o dados de baja."""
         async with self.gestor_base.conexion() as conn, conn.transaction(), conn.cursor() as cur:
             await cur.execute(
                 """
                 INSERT INTO destino (plataforma_id, clase, activo, alta_en, actualizado_en)
                 VALUES (%s, %s, true, now(), now())
                 ON CONFLICT (plataforma_id) DO UPDATE
-                SET activo = true,
-                    clase = EXCLUDED.clase,
-                    motivo_baja = NULL,
-                    baja_en = NULL,
-                    fallando_desde = NULL,
+                SET clase = EXCLUDED.clase,
                     actualizado_en = now()
-                RETURNING id
+                WHERE destino.clase IS DISTINCT FROM EXCLUDED.clase
                 """,
                 (chat_id, clase),
             )
-            fila = await cur.fetchone()
-            return int(fila[0]) if fila else 0
+
+    async def migrar_chat_a_supergrupo(self, antiguo_chat_id: int, nuevo_chat_id: int) -> None:
+        """Migra un grupo a supergrupo conservando sus filtros e historial sin violar UNIQUE(plataforma_id)."""
+        async with self.gestor_base.conexion() as conn, conn.transaction(), conn.cursor() as cur:
+            await cur.execute("SELECT id FROM destino WHERE plataforma_id = %s", (antiguo_chat_id,))
+            fila_orig = await cur.fetchone()
+            if not fila_orig:
+                await cur.execute(
+                    """
+                    INSERT INTO destino (plataforma_id, clase, activo, alta_en, actualizado_en)
+                    VALUES (%s, 'supergroup', true, now(), now())
+                    ON CONFLICT (plataforma_id) DO NOTHING
+                    """,
+                    (nuevo_chat_id,),
+                )
+                return
+
+            orig_id = int(fila_orig[0])
+            await cur.execute(
+                "SELECT id FROM destino WHERE plataforma_id = %s AND id != %s",
+                (nuevo_chat_id, orig_id),
+            )
+            fila_dup = await cur.fetchone()
+            if fila_dup:
+                dup_id = int(fila_dup[0])
+                await cur.execute(
+                    """
+                    UPDATE envio
+                    SET destino_id = %s
+                    WHERE destino_id = %s
+                      AND (
+                        transicion_id IS NULL
+                        OR NOT EXISTS (
+                            SELECT 1 FROM envio e2
+                            WHERE e2.destino_id = %s AND e2.transicion_id = envio.transicion_id
+                        )
+                      )
+                    """,
+                    (orig_id, dup_id, orig_id),
+                )
+                await cur.execute("DELETE FROM destino WHERE id = %s", (dup_id,))
+
+            await cur.execute(
+                """
+                UPDATE destino
+                SET plataforma_id = %s, clase = 'supergroup', actualizado_en = now()
+                WHERE id = %s
+                """,
+                (nuevo_chat_id, orig_id),
+            )
+            await cur.execute(
+                """
+                UPDATE envio
+                SET chat_envio_id = %s
+                WHERE destino_id = %s AND estado IN ('pendiente', 'agrupado')
+                """,
+                (nuevo_chat_id, orig_id),
+            )
 
     async def manejar_my_chat_member(self, event: ChatMemberUpdated) -> None:
         """Gestiona altas, bajas, promociones y cambios de permisos del bot en grupos y canales."""
@@ -178,16 +309,25 @@ class ManejadoresTelegram:
                     (f"Destino dado de baja: {motivo}", dest_id),
                 )
 
+    def _mensaje_caducado(self, message: Message) -> bool:
+        """Indica si el comando supera la antigüedad máxima permitida tras reconexiones."""
+        if not message.date:
+            return False
+        edad = (datetime.now(UTC) - message.date.astimezone(UTC)).total_seconds()
+        return edad > self.config.telegram_comando_max_edad_s
+
     async def manejar_mensaje(self, message: Message) -> None:
-        """Procesa mensajes de texto en grupos y chats privados."""
+        """Procesa mensajes de migración y comandos de texto en grupos y chats privados."""
+        if isinstance(message.migrate_to_chat_id, int) and message.migrate_to_chat_id != 0:
+            await self.migrar_chat_a_supergrupo(message.chat.id, int(message.migrate_to_chat_id))
+            return
+
         if not message.text:
             return  # Descarte silencioso por privacidad
 
         # Descartar mensajes antiguos (> 120s) al reconectar
-        if message.date:
-            edad = (datetime.now(UTC) - message.date.astimezone(UTC)).total_seconds()
-            if edad > self.config.telegram_comando_max_edad_s:
-                return
+        if self._mensaje_caducado(message):
+            return
 
         # Solo procesar comandos
         if not message.text.startswith("/"):
@@ -196,8 +336,10 @@ class ManejadoresTelegram:
         await self._despachar_comando(message, es_canal=False)
 
     async def manejar_channel_post(self, message: Message) -> None:
-        """Procesa publicaciones de comandos en canales."""
+        """Procesa publicaciones de comandos vigentes en canales."""
         if not message.text or not message.text.startswith("/"):
+            return
+        if self._mensaje_caducado(message):
             return
         await self._despachar_comando(message, es_canal=True)
 
@@ -219,19 +361,29 @@ class ManejadoresTelegram:
         if comando_raw not in COMANDOS_VALIDOS:
             return
 
-        # Anti-spam: límite de 1 comando cada 5s por chat
-        ahora_m = time.monotonic()
-        ultimo_m = self._ultimo_comando_chat.get(chat_id, 0.0)
-        if ahora_m - ultimo_m < 5.0:
-            return  # Ignorar comando en exceso de tasa
-        self._ultimo_comando_chat[chat_id] = ahora_m
+        # Anti-spam: límite de 1 comando cada 5s por chat solo en consultas de lectura
+        # (nunca bloquea órdenes administrativas como /pause, /resume o cambio de filtros)
+        es_consulta = comando_raw in COMANDOS_CONSULTA_PURA or (
+            comando_raw in ("levels", "types", "exterior") and not argumentos
+        )
+        if es_consulta:
+            ahora_m = time.monotonic()
+            ultimo_m = self._ultimo_comando_chat.get(chat_id)
+            if ultimo_m is not None and (ahora_m - ultimo_m) < 5.0:
+                return  # Ignorar consulta en exceso de tasa
+            if len(self._ultimo_comando_chat) > 500:
+                umbral_poda = ahora_m - 60.0
+                self._ultimo_comando_chat = {
+                    cid: ts for cid, ts in self._ultimo_comando_chat.items() if ts >= umbral_poda
+                }
+            self._ultimo_comando_chat[chat_id] = ahora_m
 
         es_privado = message.chat.type == ChatType.PRIVATE
 
-        # En grupos y canales, asegurar que el destino exista
+        # En grupos y canales, registrar por alta perdida sin pisar pausas ni bajas previas
         if not es_privado:
             clase = "channel" if es_canal else ("supergroup" if message.chat.type == ChatType.SUPERGROUP else "group")
-            await self.asegurar_destino_existe(chat_id, clase)
+            await self.registrar_destino_si_falta(chat_id, clase)
 
         # Tratar /start
         if comando_raw == "start":
@@ -301,7 +453,12 @@ class ManejadoresTelegram:
             respuesta = self.comandos.ejecutar_help()
 
         # Partir en mensajes si supera 4.000 caracteres (máximo 3)
-        trozos = GestorComandos.partir_en_mensajes(respuesta, max_caracteres=4000)
+        cmd_sugerido = "battery" if comando_raw == "battery" else "routers"
+        trozos = GestorComandos.partir_en_mensajes(
+            respuesta,
+            max_caracteres=4000,
+            comando_sugerido=cmd_sugerido,
+        )
 
         # Enviar respetando temas si aplica
         thread_id = message.message_thread_id if message.chat.is_forum else None
@@ -356,6 +513,8 @@ class ManejadoresTelegram:
         try:
             member = await self.bot.get_chat_member(chat_id, usuario_id)
             es_adm = isinstance(member, (ChatMemberAdministrator, ChatMemberOwner))
+            if len(self._cache_admins) > 500:
+                self._cache_admins = {k: v for k, v in self._cache_admins.items() if ahora < v[0]}
             self._cache_admins[clave] = (ahora + 60.0, es_adm)
             return es_adm
         except Exception:
