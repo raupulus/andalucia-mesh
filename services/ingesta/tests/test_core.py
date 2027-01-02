@@ -551,5 +551,12 @@ def test_peer_update_populates_telemetry_and_filters_sentinel_voltage() -> None:
     assert node_powered.air_util_tx == 1.9
 
 
+def test_main_module_imports_cleanly() -> None:
+    """Garantiza que el punto de entrada src.main compila e importa sin errores de sintaxis."""
+    import src.main as main_mod
+
+    assert callable(main_mod.main)
+
+
 
 

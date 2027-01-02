@@ -394,13 +394,6 @@ async def main() -> None:
                                         from_id = f"!{from_id}"
                                     node_rec = registry.get_or_create_node(from_id, now)
                                     registry.dirty_nodes.add(from_id)
-                        elif "local_stats" in payload_dict:
-                            ls = payload_dict["local_stats"]
-                            node_rec.channel_utilization = ls.get("channel_utilization", node_rec.channel_utilization)
-                            node_rec.air_util_tx = ls.get("air_util_tx", node_rec.air_util_tx)
-                            if ls.get("channel_utilization") is not None or ls.get("air_util_tx") is not None:
-                                node_rec.metrics_at = now
-                            registry.dirty_nodes.add(from_id)
                                 reporter.paquetes_unicos += len(msgs)
                                 continue
 
